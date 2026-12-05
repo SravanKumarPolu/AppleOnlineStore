@@ -2,6 +2,7 @@
 import React, { ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import NavBar from "../components/NavBar";
+import OfflinePage from "../components/OfflinePage";
 import Footer from "../components/Footer";
 import SearchBar from "../components/SearchBar";
 import MobileBottomNav from "../components/MobileBottomNav";
@@ -21,6 +22,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-50">
       {/* Enhanced Navigation */}
       <NavBar />
+      <OfflinePage />
 {/* Enhanced Search Bar - Only render on Collection page */}
       {isCollectionPage && <SearchBar />}
       

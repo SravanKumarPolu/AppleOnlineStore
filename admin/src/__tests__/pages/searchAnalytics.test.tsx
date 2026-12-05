@@ -91,7 +91,7 @@ describe('SearchAnalytics (admin panel)', () => {
 
     // Search trends.
     expect(screen.getByText('Search Trends')).toBeInTheDocument();
-    expect(screen.getByText('10/19/2026')).toBeInTheDocument();
+    expect(screen.getByText(new Date('2026-10-19').toLocaleDateString())).toBeInTheDocument();
     expect(screen.getByText('10')).toBeInTheDocument();
     expect(screen.getByText('4 unique')).toBeInTheDocument();
 
@@ -126,7 +126,7 @@ describe('SearchAnalytics (admin panel)', () => {
       screen.getByText(
         (_, element) =>
           element?.tagName === 'P' &&
-          element.textContent === 'Period: 9/20/2026 to 10/20/2026'
+          element.textContent === `Period: ${new Date('2026-09-20').toLocaleDateString()} to ${new Date('2026-10-20').toLocaleDateString()}`
       )
     ).toBeInTheDocument();
   });
