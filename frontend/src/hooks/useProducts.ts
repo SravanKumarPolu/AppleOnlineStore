@@ -59,7 +59,9 @@ export const useProducts = (token: string) => {
       }
     } catch (error) {
       console.error('Error fetching products:', error);
-      toast.error(getErrorMessage(error, 'Error fetching products'));
+      if (navigator.onLine) {
+        toast.error(getErrorMessage(error, 'Error fetching products'));
+      }
     } finally {
       setIsLoading(false);
     }
@@ -95,7 +97,9 @@ export const useProducts = (token: string) => {
       }
     } catch (error) {
       console.error('Error fetching products with pagination:', error);
-      toast.error(getErrorMessage(error, 'Error fetching products'));
+      if (navigator.onLine) {
+        toast.error(getErrorMessage(error, 'Error fetching products'));
+      }
       return null;
     } finally {
       setIsLoading(false);

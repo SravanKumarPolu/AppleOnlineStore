@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // E2E stack orchestrator (Playwright webServer) — boots the REAL backend
 // against an in-memory MongoDB for browser-driven checkout tests.
 //
@@ -39,6 +40,13 @@ async function waitForBackend() {
   throw new Error(`backend never became ready at ${readyUrl}`);
 }
 
+
+const fixtureImage = (filename) =>
+  'data:image/png;base64,' +
+  readFileSync(
+    new URL('../../frontend/src/assets/' + filename, import.meta.url)
+  ).toString('base64');
+
 async function seedCatalog(uri) {
   await mongoose.connect(`${uri}/${DB_NAME}`);
   const existing = await productModel.countDocuments();
@@ -48,7 +56,7 @@ async function seedCatalog(uri) {
         name: 'iPhone 15 Pro E2E',
         description: 'E2E fixture flagship phone with titanium body.',
         price: 999,
-        image: ['https://example.com/e2e-iphone.png'],
+        image: [fixtureImage('p_img2_3.png')],
         category: 'iPhone',
         subCategory: 'Pro',
         color: ['Black', 'Silver'],
@@ -61,7 +69,7 @@ async function seedCatalog(uri) {
         name: 'MacBook Air E2E',
         description: 'E2E fixture laptop with all-day battery.',
         price: 1099,
-        image: ['https://example.com/e2e-macbook.png'],
+        image: [fixtureImage('p_img9_1.png')],
         category: 'Mac',
         subCategory: 'Air',
         color: ['Silver'],
@@ -74,7 +82,7 @@ async function seedCatalog(uri) {
         name: 'AirPods Pro E2E',
         description: 'E2E fixture earbuds with noise cancellation.',
         price: 249,
-        image: ['https://example.com/e2e-airpods.png'],
+        image: [fixtureImage('p_img18_1.png')],
         category: 'AirPods',
         subCategory: 'Pro',
         color: ['White'],

@@ -90,9 +90,9 @@ describe('SalesAnalytics (admin panel)', () => {
 
     // Analysis period line.
     expect(screen.getByText('From:')).toBeInTheDocument();
-    expect(screen.getByText('9/20/2026')).toBeInTheDocument();
+    expect(screen.getByText(new Date('2026-09-20').toLocaleDateString())).toBeInTheDocument();
     expect(screen.getByText('To:')).toBeInTheDocument();
-    expect(screen.getByText('10/20/2026')).toBeInTheDocument();
+    expect(screen.getByText(new Date('2026-10-20').toLocaleDateString())).toBeInTheDocument();
 
     // Category breakdown.
     expect(screen.getByText('Sales by Category')).toBeInTheDocument();

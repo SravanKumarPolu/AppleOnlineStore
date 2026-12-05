@@ -62,7 +62,7 @@
     "vite": "^6.0.3",
     "vite-bundle-analyzer": "^0.7.0",
     "vite-plugin-compression": "^0.5.1",
-    "vite-plugin-pwa": "^1.0.1",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.0.5"
   },
   "engines": {
@@ -86,5 +86,13 @@
   "bugs": {
     "url": "https://github.com/yourusername/ecommerce-mern-frontend/issues"
   },
-  "homepage": "https://github.com/yourusername/ecommerce-mern-frontend#readme"
+  "homepage": "https://github.com/yourusername/ecommerce-mern-frontend#readme",
+  "overrides": {
+    "engine.io-client": {
+      "ws": "^8.23.0"
+    },
+    "workbox-build": {
+      "glob": "^14.0.6"
+    }
+  }
 }
