@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="icon" type="image/svg+xml" href="/favicon-32x32.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- Viewport & Theme -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#3b82f6" />
+    <meta name="theme-color" content="#4F46E5" />
     <!-- Reset links carry ?token=… in the URL — keep query strings out of
          cross-origin Referer headers (the default in modern browsers, now
          pinned explicitly). -->
@@ -17,21 +17,14 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="NovaCart" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="msapplication-TileColor" content="#3b82f6" />
+    <meta name="msapplication-TileColor" content="#4F46E5" />
     <meta name="msapplication-tap-highlight" content="no" />
 
-    <!-- Manifest -->
-    <link rel="manifest" href="/manifest.json" />
-
     <!-- Icons -->
-    <!-- apple-touch-icon must be a real PNG (iOS ignores SVG here); 192px is
-         the smallest existing square icon and iOS scales it. -->
-    <link rel="apple-touch-icon" href="/pwa-192x192.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
-    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <link rel="mask-icon" href="/masked-icon.svg" color="#3b82f6" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png" />
+    <link rel="mask-icon" href="/brand/logo-icon-transparent.svg" color="#4F46E5" />
 
     <!-- Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Open+Sans:wght@300;400;600&family=Poppins:wght@400;600;700&family=Roboto:wght@300;400;500&family=Playfair+Display:wght@400;600;700&family=Lora:wght@400;500;600&family=Oswald:wght@400;500;600&family=Inter:wght@300;400;500&family=Raleway:wght@400;600;700&family=Noto+Sans:wght@300;400;600&family=Work+Sans:wght@400;500;600&family=Barlow:wght@400;500;600&family=Nunito:wght@400;500;600&family=Fjalla+One&display=swap" rel="stylesheet">
@@ -49,8 +42,8 @@
       host and a stale asset. Once the domain is known, add:
         <link rel="canonical" href="https://<domain>/" />
         <meta property="og:url" content="https://<domain>/" />
-        <meta property="og:image" content="https://<domain>/pwa-512x512.png" />
-        <meta name="twitter:image" content="https://<domain>/pwa-512x512.png" />
+        <meta property="og:image" content="https://<domain>/og-image.png" />
+        <meta name="twitter:image" content="https://<domain>/og-image.png" />
         <meta name="twitter:card" content="summary_large_image" />
       plus public/sitemap.xml with absolute URLs and a Sitemap line in
       robots.txt.
