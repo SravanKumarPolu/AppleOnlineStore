@@ -8,37 +8,69 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
+      manifestFilename: 'manifest.json',
+      includeAssets: ['favicon.ico', 'favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
         name: 'NovaCart — Consumer Electronics Store',
         short_name: 'NovaCart',
         description: 'Shop iPhone, iPad, Mac, Apple Watch, AirPods and accessories. Installable PWA with realtime order tracking and secure PayPal checkout.',
-        theme_color: '#3b82f6',
+        theme_color: '#4F46E5',
         background_color: '#ffffff',
         display: 'standalone',
-        orientation: 'portrait',
+        orientation: 'portrait-primary',
         scope: '/',
-        start_url: '/',
+        start_url: '/?source=pwa',
         icons: [
           {
-            src: 'pwa-192x192.png',
+            src: 'icons/icon-192.png',
             sizes: '192x192',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'any'
           },
           {
-            src: 'pwa-512x512.png',
+            src: 'icons/icon-512.png',
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'any'
           },
           {
-            src: 'apple-touch-icon.png',
+            src: 'icons/icon-maskable-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable'
+          },
+          {
+            src: 'icons/apple-touch-icon.png',
             sizes: '180x180',
             type: 'image/png'
           }
         ],
         categories: ['shopping', 'ecommerce', 'lifestyle'],
+        shortcuts: [
+          {
+            name: 'Shop Products',
+            short_name: 'Shop',
+            description: 'Browse the full product collection',
+            url: '/collection',
+            icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }]
+          },
+          {
+            name: 'View Cart',
+            short_name: 'Cart',
+            description: 'View your current shopping cart',
+            url: '/cart',
+            icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }]
+          },
+          {
+            name: 'My Profile',
+            short_name: 'Profile',
+            description: 'Access your profile and orders',
+            url: '/profile',
+            icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }]
+          }
+        ],
+        prefer_related_applications: false,
+        related_applications: [],
         lang: 'en',
         dir: 'ltr'
       },

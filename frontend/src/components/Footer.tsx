@@ -41,7 +41,7 @@ const Footer = () => {
                 whileHover={{ scale: 1.05 }}
                 transition={{ duration: 0.3 }}
               >
-                <img src={assets.logo} className="mb-8 w-20" alt="Company Logo" />
+                <img src={assets.logo} className="mb-8 w-36 sm:w-40 h-auto" alt="NovaCart" />
               </motion.div>
               
               <p className="text-gray-600 leading-relaxed mb-8 font-medium text-base font-body">

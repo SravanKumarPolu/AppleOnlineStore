@@ -71,8 +71,8 @@ const NavBar = () => {
           <Link to="/" aria-label="Go to homepage" className="group">
             <motion.img 
               src={assets.logo} 
-              className="w-12 sm:w-14 transition-transform duration-300 group-hover:scale-110" 
-              alt="Logo"
+              className="h-10 w-auto sm:h-12 transition-transform duration-300 group-hover:scale-105"
+              alt="NovaCart"
               whileHover={{ rotate: 5 }}
               whileTap={{ scale: 0.95 }}
             />
