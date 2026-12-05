@@ -126,20 +126,20 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.app == 'backend'
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          role-to-assume: arn:aws:iam::942875993314:role/novacart-github-deploy
-          aws-region: us-east-1
-          allowed-account-ids: '942875993314'
+          role-to-assume: ${{ vars.AWS_ECR_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          allowed-account-ids: '${{ vars.AWS_ACCOUNT_ID }}'
 
       - name: Login to Amazon ECR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.app == 'backend'
         run: |
-          aws ecr get-login-password --region us-east-1 |
-            docker login --username AWS --password-stdin 942875993314.dkr.ecr.us-east-1.amazonaws.com
+          aws ecr get-login-password --region ${{ vars.AWS_REGION }} |
+            docker login --username AWS --password-stdin ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com
 
       - name: Push scanned backend image to ECR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.app == 'backend'
         env:
-          ECR_REPOSITORY: 942875993314.dkr.ecr.us-east-1.amazonaws.com/novacart/backend
+          ECR_REPOSITORY: ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/novacart/backend
         run: |
           ECR_IMAGE="${ECR_REPOSITORY}:${GITHUB_SHA}"
           docker tag "$IMAGE" "$ECR_IMAGE"

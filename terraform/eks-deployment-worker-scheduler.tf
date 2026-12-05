@@ -21,7 +21,7 @@ data "aws_iam_policy_document" "deployment_worker_scheduler_trust" {
       test     = "ArnEquals"
       variable = "aws:SourceArn"
       values = [
-        "arn:aws:scheduler:us-east-1:${data.aws_caller_identity.current.account_id}:schedule-group/default"
+        "arn:aws:scheduler:${var.aws_region}:${data.aws_caller_identity.current.account_id}:schedule-group/default"
       ]
     }
   }
@@ -49,7 +49,7 @@ resource "aws_iam_role_policy" "deployment_worker_scheduler_terminate" {
         Effect = "Allow"
         Action = "ec2:TerminateInstances"
 
-        Resource = "arn:aws:ec2:us-east-1:${data.aws_caller_identity.current.account_id}:instance/*"
+        Resource = "arn:aws:ec2:${var.aws_region}:${data.aws_caller_identity.current.account_id}:instance/*"
 
         Condition = {
           StringEquals = {

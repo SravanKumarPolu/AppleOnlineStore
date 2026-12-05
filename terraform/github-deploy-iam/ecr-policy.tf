@@ -16,11 +16,12 @@ data "aws_iam_policy_document" "github_ecr_push" {
       "ecr:InitiateLayerUpload",
       "ecr:UploadLayerPart",
       "ecr:CompleteLayerUpload",
+      "ecr:BatchGetImage",
       "ecr:PutImage"
     ]
 
     resources = [
-      "arn:aws:ecr:us-east-1:942875993314:repository/novacart/backend"
+      "arn:aws:ecr:${var.aws_region}:${var.expected_aws_account_id}:repository/novacart/backend"
     ]
   }
 }

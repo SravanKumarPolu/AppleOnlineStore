@@ -18,7 +18,7 @@ data "aws_iam_policy_document" "github_eks_describe" {
     actions = ["eks:DescribeCluster"]
 
     resources = [
-      "arn:aws:eks:us-east-1:942875993314:cluster/novacart-dev-eks"
+      "arn:aws:eks:${var.aws_region}:${var.expected_aws_account_id}:cluster/novacart-dev-eks"
     ]
   }
 
@@ -29,7 +29,7 @@ data "aws_iam_policy_document" "github_eks_describe" {
     actions = ["ecr:DescribeImages"]
 
     resources = [
-      "arn:aws:ecr:us-east-1:942875993314:repository/novacart/backend"
+      "arn:aws:ecr:${var.aws_region}:${var.expected_aws_account_id}:repository/novacart/backend"
     ]
   }
 }

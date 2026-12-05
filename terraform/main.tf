@@ -14,7 +14,7 @@ resource "aws_vpc" "novacart" {
 resource "aws_subnet" "public_a" {
   vpc_id                  = aws_vpc.novacart.id
   cidr_block              = "10.20.1.0/24"
-  availability_zone       = "us-east-1a"
+  availability_zone       = "${var.aws_region}a"
   map_public_ip_on_launch = true
 
   tags = {
@@ -30,7 +30,7 @@ resource "aws_subnet" "public_a" {
 resource "aws_subnet" "public_b" {
   vpc_id                  = aws_vpc.novacart.id
   cidr_block              = "10.20.2.0/24"
-  availability_zone       = "us-east-1b"
+  availability_zone       = "${var.aws_region}b"
   map_public_ip_on_launch = true
 
   tags = {
@@ -44,7 +44,7 @@ resource "aws_subnet" "public_b" {
 resource "aws_subnet" "private_a" {
   vpc_id            = aws_vpc.novacart.id
   cidr_block        = "10.20.11.0/24"
-  availability_zone = "us-east-1a"
+  availability_zone = "${var.aws_region}a"
 
   tags = {
     Name = "novacart-private-a"
@@ -55,7 +55,7 @@ resource "aws_subnet" "private_a" {
 resource "aws_subnet" "private_b" {
   vpc_id            = aws_vpc.novacart.id
   cidr_block        = "10.20.12.0/24"
-  availability_zone = "us-east-1b"
+  availability_zone = "${var.aws_region}b"
 
   tags = {
     Name = "novacart-private-b"
