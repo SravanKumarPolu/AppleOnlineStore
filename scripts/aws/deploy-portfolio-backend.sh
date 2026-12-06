@@ -14,12 +14,12 @@ ENV_FILE="/opt/novacart/backend.env"
 TAG="${1:-}"
 
 if [[ ! "$TAG" =~ ^[a-f0-9]{40}$ ]]; then
-  echo "ERROR: Expected a full Git commit SHA."
+  echo "ERROR: Expected a full Git commit SHA." >&2
   exit 1
 fi
 
 if [[ "$EUID" -ne 0 ]]; then
-  echo "ERROR: Deployment requires root."
+  echo "ERROR: Deployment requires root." >&2
   exit 1
 fi
 
@@ -27,12 +27,12 @@ export AWS_PAGER=""
 
 exec 9>/opt/novacart/deploy.lock
 flock -n 9 || {
-  echo "Another deployment is running."
+  echo "Another deployment is running." >&2
   exit 1
 }
 
-test -s "$ENV_FILE"
-test "$(stat -c '%a:%u:%g' "$ENV_FILE")" = "600:0:0"
+[[ -s "$ENV_FILE" ]]
+[[ "$(stat -c '%a:%u:%g' "$ENV_FILE")" == "600:0:0" ]]
 
 IMAGE="$REPOSITORY:$TAG"
 OLD_ID=""
@@ -70,7 +70,7 @@ cleanup() {
   set +e
 
   if [[ "$ROLLBACK" -eq 1 ]]; then
-    echo "Deployment failed. Restoring previous backend."
+    echo "Deployment failed. Restoring previous backend." >&2
 
     if [[ -n "$NEW_ID" ]]; then
       docker rm -f "$NEW_ID" >/dev/null 2>&1
@@ -85,7 +85,7 @@ cleanup() {
     if wait_ready; then
       echo "ROLLBACK SUCCESSFUL"
     else
-      echo "CRITICAL: Rollback health check failed."
+      echo "CRITICAL: Rollback health check failed." >&2
     fi
   elif [[ "$rc" -ne 0 && -n "$NEW_ID" ]]; then
     docker rm -f "$NEW_ID" >/dev/null 2>&1
@@ -101,15 +101,15 @@ trap 'exit 143' TERM
 
 OLD_ID=$(docker inspect -f '{{.Id}}' "$NAME")
 
-test "$(docker inspect -f '{{.State.Running}}' "$OLD_ID")" = true
+[[ "$(docker inspect -f '{{.State.Running}}' "$OLD_ID")" == true ]]
 
 healthy || {
-  echo "ERROR: Current backend is not healthy."
+  echo "ERROR: Current backend is not healthy." >&2
   exit 1
 }
 
 if docker inspect "$CANDIDATE" >/dev/null 2>&1; then
-  echo "ERROR: Existing deployment candidate found."
+  echo "ERROR: Existing deployment candidate found." >&2
   exit 1
 fi
 
@@ -154,7 +154,7 @@ NEW_ID=$(docker create \
   "$IMAGE")
 
 if docker inspect "$PREVIOUS" >/dev/null 2>&1; then
-  test "$(docker inspect -f '{{.State.Running}}' "$PREVIOUS")" = false
+  [[ "$(docker inspect -f '{{.State.Running}}' "$PREVIOUS")" == false ]]
   docker rm "$PREVIOUS"
 fi
 
@@ -171,7 +171,7 @@ docker start "$NEW_ID"
 echo "Checking application readiness..."
 
 if ! wait_ready; then
-  echo "ERROR: New backend failed readiness checks."
+  echo "ERROR: New backend failed readiness checks." >&2
   exit 1
 fi
 

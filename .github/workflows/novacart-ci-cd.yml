@@ -221,7 +221,7 @@ jobs:
 
               case "$STATUS" in
                 Success)
-                  test "$RESPONSE_CODE" = "0"
+                  [[ "$RESPONSE_CODE" == "0" ]]
 
                   echo "SSM deployment successful."
 
@@ -245,7 +245,7 @@ jobs:
                   ;;
 
                 *)
-                  echo "Deployment failed: $STATUS"
+                  echo "Deployment failed: $STATUS" >&2
                   exit 1
                   ;;
               esac
@@ -253,12 +253,12 @@ jobs:
             elif [[ "$RESULT" == *InvocationDoesNotExist* ]]; then
               echo "Waiting for SSM invocation..."
             else
-              echo "Unable to retrieve SSM command status."
+              echo "Unable to retrieve SSM command status." >&2
               exit 1
             fi
 
             sleep 5
           done
 
-          echo "Timed out waiting for deployment."
+          echo "Timed out waiting for deployment." >&2
           exit 1
