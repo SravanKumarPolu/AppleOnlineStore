@@ -225,17 +225,15 @@ jobs:
 
                   echo "SSM deployment successful."
 
-                  curl -fsS \
+                  HEALTH_RESPONSE=$(curl -fsS \
                     --retry 3 \
                     --max-time 10 \
-                    https://api.novakart.xyz/health/ready |
-                    python3 -c '
-          import json, sys
-          d = json.load(sys.stdin)
-          sys.exit(0 if d.get("status") == "ready"
-              and d.get("checks", {}).get("database") is True
-              else 1)
-          '
+                    https://api.novakart.xyz/health/ready)
+
+                  jq -e '
+                    .status == "ready" and
+                    .checks.database == true
+                  ' <<< "$HEALTH_RESPONSE" > /dev/null
 
                   echo "Public backend health check PASSED."
                   exit 0
