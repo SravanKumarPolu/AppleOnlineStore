@@ -20,7 +20,7 @@ import {
 
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { runGit } from '../scripts/lib/safe-git.mjs';
