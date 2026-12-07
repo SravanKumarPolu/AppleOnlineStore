@@ -18,9 +18,33 @@
 // Exit codes: 0 = safe / archive created · 1 = unsafe or refused · 2 = usage.
 //
 // Secret VALUES are never printed — only the path and the finding kind.
-import { execFileSync } from 'node:child_process';
-import { readFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { runGit } from './lib/safe-git.mjs';
+
+import {
+  parseDistributionArguments,
+} from './lib/distribution-cli.mjs';
+import {
+  resolveDistributionRoot,
+  requireTrackedPath,
+  resolveTrackedFile,
+} from './lib/distribution-paths.mjs';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import {
+  publishVerifiedArchiveSafely,
+} from './lib/distribution-output.mjs';
+
+import {
+  verifyDistributionZip,
+} from './lib/distribution-zip.mjs';
+
+import {
+  resolveDistributionCommit,
+  listDistributionCommitFiles,
+  readDistributionBlob,
+  requireDistributionObjectId,
+} from './lib/distribution-snapshot.mjs';
 import { fileURLToPath } from 'node:url';
 
 import { analyzeText } from './scan-secrets.mjs';
@@ -65,19 +89,22 @@ export function classifyPath(filePath) {
   return null;
 }
 
-function git(root, args, options = {}) {
-  return execFileSync('git', ['-C', root, ...args], {
-    encoding: options.encoding ?? 'utf8',
+function git(root, args) {
+  return runGit(args, {
+    cwd: root,
     maxBuffer: 64 * 1024 * 1024,
   });
 }
 
 /** Tracked file list, in a stable order. */
 export function listTrackedFiles(root) {
-  return git(root, ['ls-files', '-z'])
+  const repository = resolveDistributionRoot(root);
+
+  return git(repository, ['ls-files', '-z'])
     .split('\0')
     .filter(Boolean)
-    .sort();
+    .map(requireTrackedPath)
+    .sort((a, b) => a.localeCompare(b));
 }
 
 /**
@@ -86,9 +113,24 @@ export function listTrackedFiles(root) {
  */
 export function verifyDistribution({ root = process.cwd() } = {}) {
   const findings = [];
-  const files = listTrackedFiles(root);
+  const repository = resolveDistributionRoot(root);
+  const files = listTrackedFiles(repository);
 
   for (const file of files) {
+    let safeFile;
+
+    try {
+      safeFile = resolveTrackedFile(repository, file);
+    } catch {
+      findings.push({
+        kind: 'unsafe-tracked-file',
+        detail: 'Tracked path is missing, unsafe or not a regular file',
+        path: file,
+      });
+
+      continue;
+    }
+
     const pathFinding = classifyPath(file);
     if (pathFinding) {
       findings.push(pathFinding);
@@ -99,9 +141,15 @@ export function verifyDistribution({ root = process.cwd() } = {}) {
 
     let text;
     try {
-      text = readFileSync(resolve(root, file), 'utf8');
+      text = readFileSync(safeFile, 'utf8');
     } catch {
-      continue; // unreadable/binary
+      findings.push({
+        kind: 'unreadable-tracked-file',
+        detail: 'Tracked file could not be inspected safely',
+        path: file,
+      });
+
+      continue;
     }
     if (text.includes('\0')) continue; // binary
 
@@ -115,6 +163,90 @@ export function verifyDistribution({ root = process.cwd() } = {}) {
   }
 
   return { checked: files.length, findings };
+}
+
+export function verifyDistributionCommit({
+  root = process.cwd(),
+  commit,
+} = {}) {
+  const repository = resolveDistributionRoot(root);
+
+  const snapshot = commit === undefined
+    ? resolveDistributionCommit(repository)
+    : requireDistributionObjectId(commit);
+
+  const entries = listDistributionCommitFiles(
+    repository,
+    snapshot
+  );
+
+  const findings = [];
+
+  for (const entry of entries) {
+    const file = entry.path;
+
+    if (!entry.regular) {
+      findings.push({
+        kind: 'unsafe-committed-file',
+        detail: 'Nonregular Git tree entry',
+        path: file,
+      });
+
+      continue;
+    }
+
+    const pathFinding = classifyPath(file);
+
+    if (pathFinding) {
+      findings.push(pathFinding);
+      continue;
+    }
+
+    if (BINARY_EXT.test(file)) continue;
+    if (GENERATED_LOCK.test(file)) continue;
+
+    let text;
+
+    try {
+      text = readDistributionBlob(
+        repository,
+        entry.oid
+      );
+    } catch {
+      findings.push({
+        kind: 'unreadable-committed-file',
+        detail: 'Committed blob could not be inspected safely',
+        path: file,
+      });
+
+      continue;
+    }
+
+    if (text.includes('\0')) {
+      findings.push({
+        kind: 'unexpected-binary-content',
+        detail: 'Unexpected binary data in a source file',
+        path: file,
+      });
+
+      continue;
+    }
+
+    for (const finding of analyzeText(text, file)) {
+      findings.push({
+        kind: finding.kind,
+        detail: finding.detail,
+        path: finding.where,
+      });
+    }
+  }
+
+  return {
+    commit: snapshot,
+    checked: entries.length,
+    findings,
+    entries,
+  };
 }
 
 function printFindings(findings) {
@@ -136,49 +268,74 @@ function assertCleanWorktree(root) {
   }
 }
 
-function createArchive(root, outPath) {
-  const absolute = resolve(outPath);
-  mkdirSync(dirname(absolute), { recursive: true });
-  git(root, ['archive', '--format=zip', `--output=${absolute}`, 'HEAD']);
-  const size = statSync(absolute).size;
-  console.log(`✅ Archive created: ${absolute} (${(size / 1024).toFixed(1)} KiB, from HEAD)`);
+async function createArchive(
+  root,
+  outPath,
+  commit,
+  entries
+) {
+  const snapshot = requireDistributionObjectId(commit);
+
+  const archive = await publishVerifiedArchiveSafely(
+    outPath,
+    (temporaryPath) => {
+      git(root, [
+        'archive',
+        '--format=zip',
+        `--output=${temporaryPath}`,
+        snapshot,
+      ]);
+    },
+    (temporaryPath) =>
+      verifyDistributionZip({
+        archivePath: temporaryPath,
+        entries,
+      })
+  );
+
+  console.log(
+    `ZIP integrity verified: ${archive.verification.verifiedFiles} files`
+  );
+
+  console.log(
+    `✅ Archive created: ${archive.path} (${(archive.size / 1024).toFixed(1)} KiB, commit ${snapshot.slice(0, 12)})`
+  );
 }
 
 function gitToplevel(fallback) {
-  try {
-    return execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: fallback, encoding: 'utf8' }).trim();
-  } catch {
-    return fallback; // not inside a repository — let the validation fail naturally
-  }
+  return runGit(['rev-parse', '--show-toplevel'], {
+    cwd: fallback,
+  }).trim();
 }
 
-function main() {
-  const args = process.argv.slice(2);
-  const valueOf = (flag) => {
-    const index = args.indexOf(flag);
-    return index !== -1 ? args[index + 1] : undefined;
-  };
-  // Default to the REPO TOPLEVEL, never the process cwd: `git ls-files` and
-  // `git archive` are cwd-scoped, so running `npm run security:distribution`
-  // from backend/ must not silently validate (and ship) only backend/**.
-  const root = resolve(valueOf('--root') || gitToplevel(process.cwd()));
-  const out = valueOf('--out');
+async function main() {
+  const options = parseDistributionArguments(
+    process.argv.slice(2)
+  );
 
-  if (args.includes('--help') || args.includes('-h')) {
-    console.log('Usage: verify-distribution.mjs [--check] [--out <zip>] [--root <repo>]');
-    process.exit(0);
+  if (options.help) {
+    console.log(
+      'Usage: verify-distribution.mjs [--check | --out <zip>] [--root <repo>]'
+    );
+
+    return;
   }
 
-  if (!existsSync(root)) {
-    console.error(`❌ --root does not exist: ${root}`);
-    process.exit(2);
-  }
+  const root = resolveDistributionRoot(
+    options.root || gitToplevel(process.cwd())
+  );
+
+  const out = options.out;
 
   // Refuse to build an archive from a working tree whose content differs from
   // what was validated (git archive only ships HEAD).
   if (out) assertCleanWorktree(root);
 
-  const { checked, findings } = verifyDistribution({ root });
+  const verification = out
+    ? verifyDistributionCommit({ root })
+    : verifyDistribution({ root });
+
+  const { checked, findings } = verification;
   if (findings.length > 0) {
     printFindings(findings);
     process.exit(1);
@@ -186,11 +343,23 @@ function main() {
 
   console.log(`✅ Distribution source clean: ${checked} tracked file(s) inspected, no credentials found.`);
 
-  if (out) createArchive(root, out);
+  if (out) {
+    await createArchive(
+      root,
+      out,
+      verification.commit,
+      verification.entries
+    );
+  }
   else console.log('Run with --out <file.zip> to build the release archive from HEAD.');
 }
 
 // Run only when executed directly (the test suite imports the pure helpers).
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
-  main();
+  try {
+    await main();
+  } catch {
+    console.error('Distribution verification could not complete safely.');
+    process.exitCode = 2;
+  }
 }
