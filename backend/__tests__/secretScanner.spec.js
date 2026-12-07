@@ -86,4 +86,15 @@ describe('secret scanner — expiry-aware jwt + env-reference rejection', () => 
     const text = 'const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;';
     expect(analyzeText(text, SOURCE)).toEqual([]);
   });
+
+  it('does not treat a config property reference as a literal secret value', () => {
+    const text = 'ADMIN_PASSWORD: config.ADMIN_PASSWORD,';
+    expect(analyzeText(text, SOURCE)).toEqual([]);
+  });
+
+  it('does not match a test constant whose name includes a credential variable', () => {
+    const fabricated = ['R8v3Mn6Qx1Tp4Za7Bc0De5Fg9'].join('');
+    const text = `const TEST_ADMIN_PASSWORD = '${fabricated}';`;
+    expect(analyzeText(text, FIXTURE)).toEqual([]);
+  });
 });

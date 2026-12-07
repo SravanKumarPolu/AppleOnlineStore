@@ -41,6 +41,7 @@ const PLACEHOLDER = /^(your|change|change-me|replace|placeholder|example|todo|fi
 // not match this is reported even inside a test file.
 const SYNTHETIC_VALUE =
   /(test|spec|e2e|dummy|fake|sample|fixture|stub|mock|unit|integration|placeholder|example|secret|jwt|password)/i;
+const NON_LITERAL_REFERENCE = /^(?:process\.env|config)\.[A-Za-z_$][\w$]*[,;]?$/i;
 
 const PATTERNS = [
   { id: 'private-key', re: /-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/ },
@@ -58,7 +59,7 @@ const PATTERNS = [
 // PAYPAL_CLIENT_ID / PAYPAL_WEBHOOK_ID are identifiers, not secrets, and are
 // covered by the stricter pattern list instead.
 const ASSIGNMENT =
-  /(JWT_SECRET|ADMIN_PASSWORD|PAYPAL_CLIENT_SECRET|SMTP_PASS|CLOUDINARY_SECRET_KEY|MONGODB_URI)\s*[:=]\s*['"]?([^'"\s#]{6,})/g;
+  /(?<![A-Za-z0-9_])(JWT_SECRET|ADMIN_PASSWORD|PAYPAL_CLIENT_SECRET|SMTP_PASS|CLOUDINARY_SECRET_KEY|MONGODB_URI)\s*[:=]\s*['"]?([^'"\s#]{6,})/g;
 
 // Files where literal values are fixtures by construction, not configuration.
 const FIXTURE_PATHS = [
@@ -120,6 +121,7 @@ export function analyzeText(text, where) {
     if (isPlaceholder(value)) continue;
     // Reject obvious non-secrets: env var references, shell expansion, booleans.
     if (/^(true|false|null|undefined|\$|\{\{|process\.env\b)/i.test(value)) continue;
+    if (NON_LITERAL_REFERENCE.test(value)) continue;
     if (name === 'MONGODB_URI' && !uriHasCredentials(value)) continue;
     // Fixtures: waiver only for values that are obviously fabricated. A long,
     // random value pasted into a spec is reported like anywhere else.
@@ -196,6 +198,7 @@ function scanHistory() {
       const [, name, value] = match;
       if (isPlaceholder(value)) continue;
       if (/^(true|false|null|undefined|\$|\{\{|process\.env\b)/i.test(value)) continue;
+      if (NON_LITERAL_REFERENCE.test(value)) continue;
       if (name === 'MONGODB_URI' && !uriHasCredentials(value)) continue;
       findings.push({
         where: `commit ${commit} (${currentFile})`,
