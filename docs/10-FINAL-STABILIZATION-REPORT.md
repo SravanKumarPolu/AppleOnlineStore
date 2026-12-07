@@ -1052,11 +1052,13 @@ b9da8cd
 68aca50
 955ff45
 75db52f
+c921810  this pass: load-test, Docker context, and Socket.IO hardening
 ```
 
-Rollback the new remediation commit, if needed, with `git revert <new-commit-sha>`
-after reviewing the diff and confirming the target SHA. This preserves existing
-history; do not reset, rebase, or force-push. No rollback has been performed.
+Rollback this pass's implementation, if needed, with `git revert c921810`
+after reviewing the diff. This preserves existing history; do not reset, rebase,
+or force-push. Update this report to reflect any rollback. No rollback has been
+performed.
 
 ### 19.6 Portfolio closure checklist
 
