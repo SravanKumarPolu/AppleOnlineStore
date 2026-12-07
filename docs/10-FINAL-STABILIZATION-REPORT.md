@@ -1017,6 +1017,7 @@ They did not contact production services.
 | Disposable load smoke | `LOAD_TEST_PORT=3197 LOAD_TEST_OUT=<session artifact> npm run load:test -- --max-vu 1 --duration 1` | PASS — 143 requests, 0 errors, 0 client errors; 14/14 checkout orders; expected and actual stock both 999,986 from 1,000,000; all post-load readiness checks returned 200. This one-VU, one-second smoke is harness validation, not a capacity claim. CPU was unavailable on macOS and was reported as unavailable rather than zero. |
 | Process cleanup | Listener/process check after the smoke | PASS — no listener remained on port 3197 and no E2E/load-test/MongoDB test child remained. |
 | Secret scan | `cd backend && npm run security:secrets` | PASS — clean working tree and history after correcting two scanner misclassifications: a prefixed test constant and `config.*` references were being parsed as credential assignments. No values were printed; no findings were excluded or waived beyond the existing synthetic-fixture policy. |
+| Distribution policy | `cd backend && npm run security:distribution` | PASS — 677 tracked files inspected on clean `HEAD`; no credentials found. Check-only mode; no archive was created. |
 | Diff hygiene | `git diff --check` | PASS. |
 
 The browser E2E run emits expected email-transport-unavailable messages because
@@ -1057,6 +1058,8 @@ b9da8cd
 75db52f
 c921810  this pass: load-test, Docker context, and Socket.IO hardening
 978aa14  this pass: secret-scanner assignment classification
+791e286  this pass: initial closure report
+219a3a9  this pass: final regression and security evidence
 ```
 
 Rollback this pass's implementation, if needed, with `git revert 978aa14` and
