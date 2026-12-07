@@ -5,12 +5,18 @@
 > [docs/10-FINAL-STABILIZATION-REPORT.md](./10-FINAL-STABILIZATION-REPORT.md);
 > the preserved pre-fix baseline is
 > [devops/00-PRE-DEVOPS-QUALITY-BASELINE.md](./devops/00-PRE-DEVOPS-QUALITY-BASELINE.md)).
-> Current (2026-11-04): **backend 47 suites / 534 tests PASS · frontend 25 files / 142
-> tests PASS · admin 13 files / 71 tests PASS · storefront E2E 3 spec files /
-> 18 tests × Chromium/Firefox/WebKit = 54 PASS (real browsers vs the real
-> backend; re-executed 2026-10-27 after the customer-auth hardening).** This
-> file is the authoritative command reference — several npm
-> scripts lie (see §3).
+> Latest local re-execution (2026-12-07): **backend 74 suites / 1066 tests
+> PASS · frontend 26 files / 170 tests PASS · admin 15 files / 85 tests PASS ·
+> storefront E2E 19 tests × Chromium/Firefox/WebKit = 57 PASS.** See
+> [docs/10-FINAL-STABILIZATION-REPORT.md](./10-FINAL-STABILIZATION-REPORT.md)
+> §19 for this run's scope and limitations. The detailed suite inventory below
+> is a dated snapshot and does not enumerate every suite added since 2026-11-04.
+> This file remains the authoritative command reference — several npm scripts
+> lie (see §3).
+>
+> Previous recorded gate (2026-11-04): backend 47 suites / 534 tests, frontend
+> 25 files / 142 tests, admin 13 files / 71 tests, and 18 browser E2E tests × 3
+> engines = 54.
 >
 > **Chain:** … → [05-API_REFERENCE.md](./05-API_REFERENCE.md) →
 > [06-DEPLOYMENT.md](./06-DEPLOYMENT.md) → **this file** →
@@ -62,8 +68,10 @@ security decision and DB write executes for real.
 ### 1b. Additional backend suites (present since the 2026-10-24/25 passes; verified 2026-10-26)
 
 The table in §1 lists only the suites that existed when this file was first
-written. The suite has since grown to **47 spec files / 534 tests** (2026-11-04); the
-remainder are:
+written. The inventory snapshot on **2026-11-04** covered 47 spec files / 534
+tests; the latest local execution on 2026-12-07 ran 74 suites / 1066 tests.
+The entries below are the suites documented in that snapshot, not an exhaustive
+listing of all later additions:
 
 | Spec | Focus |
 |---|---|
@@ -81,10 +89,11 @@ remainder are:
 | `mongodbConnectionConfig.spec.js` | URI resolution matrix, connection failure, readiness |
 | `productImageLifecycle.spec.js` | Image array handling on add/remove paths |
 | `shopperAdminTokenBoundary.spec.js` | Admin tokens rejected on shopper routes (403) and vice versa |
+| `loadTestSafety.spec.js` | 7 — remote overrides and invalid bounds rejected; occupied unrelated listener is not probed as the E2E backend; SIGINT cleans up the disposable backend |
 | `modelIndexIntegrity.spec.js` | **New 2026-10-26** — index-name conflicts, AF-1 unique partial index, `connectDB` awaits index build |
 | `refundWorkflow.spec.js` | **15** — authz; full/partial rules; atomic refund claim (concurrent requests issue exactly one gateway refund); `PENDING` → 202 + not refunded; timeout → reconcilable `pending` + retry blocked; definitive 4xx → `failed` + safe retry; signed `PAYMENT.CAPTURE.REFUNDED` completes/failed/mismatch, duplicate does not double-credit stock |
 | `reservationExpiry.spec.js` | **25** — TTL; expired hold released once; live/COD/paid untouched; late capture after cancellation; **failed product credit stays owed and is retried**; multi-item at-most-once; deleted product settles; **crash after the product credit but before the order marker does not double-credit**; two concurrent workers credit once; ledger hidden from the product API; capture refused pre-flight and across an in-flight cancel. **K-21 (creation-time) cases:** grace window respected; crash before any debit; crash after a partial debit (only that line credited); crash after all debits before the commit; committed holds never released; two racing sweeps credit once; failed credit keeps the draft and retries; debit ledger hidden from the product API; a real checkout commits + records its marker; an unreservable checkout leaves no order; the same debit released twice credits once |
-| `socketRealtime.spec.js` | **7** — real server↔client: shopper + admin delivery, anonymous/invalid token refused, reconnect, populated-user update, **foreign order-room join refused**, two-tab disconnect keeps registration |
+| `socketRealtime.spec.js` | **8** — real server↔client: shopper + admin delivery, anonymous/invalid token refused, reconnect, populated-user update, **foreign order-room join refused**, two-tab disconnect keeps registration, rejected room-join promise is handled |
 | `redisConfig.spec.js` | **19** — Redis target resolution (`REDIS_URL` / discrete parts / rediss TLS), credential-safe summaries and redaction, production-required default, adapter-key/timeout defaults, transport selection (`websocket,polling` vs `websocket`) |
 | `socketRedisAdapter.spec.js` | **20** — two real `SocketService` instances + real `@socket.io/redis-adapter` over an in-process RESP server: cross-instance `new_order`/`order_updated`, delivery after a client reconnect, **exactly one** event for a socket in user+order rooms, cross-instance `revokeToken`/`revokeUserSessions`, foreign-room refusal with the adapter on, required-but-unreachable fail-closed, optional fallback to `memory`, `degraded` → `redis` recovery, local delivery while Redis is down, idempotent initialization (no second client pair), `close()` quits both clients, health/status reporting |
 | `secretScanner.spec.js` | **7** — fixture paths cannot hide real assignments; credential-shaped patterns never waived; placeholders/credential-less URIs ignored |
@@ -98,7 +107,8 @@ remainder are:
 cd frontend && npm run test -- --run
 ```
 
-25 files / 142 tests (jsdom + @testing-library/react): ShopContext guard,
+26 files / 170 tests in the latest local run (jsdom + @testing-library/react):
+ShopContext guard,
 Product page, PayPalPayment wrapper, useCart, useWebSocket, BestSeller,
 LatestCollection, ProductItems, PlaceOrder checkout wiring (COD/Card submit
 `/api/orders`, cart clear, redirect, failure/empty-cart/login guards,
@@ -167,13 +177,15 @@ run — no manual setup:
 1. **Backend**: `backend/scripts/e2e-server.mjs` boots an in-memory MongoDB
    (cached 7.0.14 binary), seeds the catalog through the real product model,
    spawns `node server.js` with a self-contained e2e env (no real
-   credentials anywhere), and waits for `/health/ready`.
+   credentials anywhere), binds it to loopback, confirms the child owns the
+   configured port, and waits for `/health/ready`.
 2. **Storefront**: the vite dev server on `:5173` (default CORS-allowed
    origin).
 
-`e2e/checkout.spec.ts` (3), `e2e/ui-audit.spec.ts` (11) and
-`e2e/a11y.spec.ts` (4) then drive **real Chromium, Firefox and WebKit**
-(18 tests × 3 projects = 54) through the money path: UI registration (form →
+`e2e/checkout.spec.ts` (3), `e2e/realtime-orders.spec.ts` (1),
+`e2e/ui-audit.spec.ts` (11) and `e2e/a11y.spec.ts` (4) drive **real Chromium,
+Firefox and WebKit** (19 tests × 3 projects = 57) through the money path: UI
+registration (form →
 token in localStorage) → catalog browse → product page → color +
 add-to-cart (server cart sync observed) → cart page → delivery form →
 **COD** / **Card** order → `/orders` redirect → the persisted order verified
@@ -196,7 +208,7 @@ PayPal SDK/approve-link wiring remains covered by mocked-edge backend specs
 | `cd backend && npm run test:security` | ✅ The regression suite (canonical) |
 | `cd backend && node --experimental-vm-modules node_modules/.bin/jest --runInBand` | ✅ Same thing, spelled out (plain `npx jest` **fails** on ESM spec imports — expected) |
 | `cd backend && npm test` | ⚠️ **Alias of the Jest suite since 2026-10-25** (not the smoke runner). The live-MongoDB/SMTP runner is `npm run test:smoke` |
-| `cd backend && npm run lint` / `build` | ✅ lint clean · `build` runs `scripts/check-syntax.mjs` (`node --check` over 100 first-party files — replaced the old echo on 2026-10-26) |
+| `cd backend && npm run lint` / `build` | **BUILD PASS** (`node --check` over 153 files); full lint **FAILS on a pre-existing unused `resolve`** in `__tests__/distributionOutputIntegration.spec.js:23`; changed-file ESLint **PASSES** (2026-12-07) |
 | `cd backend && npm run security:secrets` | ✅ Tracked tree **+ full git history** secret scan; never prints values (`--history` by default) |
 | `cd backend && npm run security:distribution` | ✅ Archive policy gate: tracked set only, rejects `.env`/keys/logs/build dirs, no values printed; `--out <zip>` builds via `git archive` only from a clean HEAD |
 | `cd backend && npm run security:audit` | ✅ Read-only `npm audit` (never mutates the tree) |
@@ -206,7 +218,7 @@ PayPal SDK/approve-link wiring remains covered by mocked-edge backend specs
 | `cd frontend && npm run test:e2e` | ✅ **Real since 2026-10-24** — Playwright vs the orchestrated real stack (§2c); first run downloads the browser binaries. Ports are overridable: `E2E_PORT=3101 E2E_WEB_PORT=5273` when the default 3001/5173 are occupied |
 | `cd frontend && npm run test:e2e:ui` | ⚠️ Playwright UI mode — needs a display; use plain `test:e2e` headless |
 | `cd admin && npm run lint` / `build` / `type-check` | ✅ All clean (`type-check` added 2026-10-25, K-7 fix) |
-| `cd admin && npm run test -- --run` | ✅ Real since 2026-10-24 (vitest, 13 files / 70 tests — incl. the K-6 MobileNav/NotFound suites); bare `npm test` starts **watch mode** |
+| `cd admin && npm run test -- --run` | ✅ Latest local run: 15 files / 85 tests (Vitest); bare `npm test` starts **watch mode** |
 | `cd backend && npm run db:seed` / `db:migrate` / `email:test` | ✅ Fixed 2026-10-25 (K-7): point at the real `seedCategories.js` / `migrateOrders.js` / `test-email.js` (SMTP verify; needs SMTP env; sends only with `TEST_EMAIL_TO`) |
 | `cd backend && npm run db:audit` | ✅ Read-only migration/integrity audit (`scripts/checkDatabase.js`, rewritten 2026-10-27 from the debug script that printed a full sample order — customer PII). Prints only database/collection names, counts, index metadata and booleans — never document contents or credentials. Verifies effective DB resolution (URI path wins), the 12 expected collections, snapshot counts (warning unless `--strict`; override with `--expect '{"orders":91}'`), the unique `(userId, idempotencyKey)` index, duplicate/orphan invariants, and boot-sweep impact. Exit 0 = OK · 1 = defect · 2 = could not connect (e.g. Atlas IP allowlist — the message is redacted, never the URI) |
 | `cd backend && npm install` | ✅ postinstall no-op removed 2026-10-25 (patch-package had no `patches/` dir) |
@@ -258,7 +270,8 @@ real-browser COD/Card checkout E2E. Closed by the follow-up pass the same
 day: the K-11 and K-12 fixes (each with locking specs) and the admin
 Orders/Add/List page suites. Closed by the 2026-10-25 pass: the admin
 analytics pages (sales/product/user/search) and the Sidebar — the admin
-panel's shipped surface is now fully covered (13 files / 70 tests). Additionally
+panel's shipped surface is covered by the latest 15-file / 85-test local run.
+The detailed list below predates its two newest test files. Additionally
 closed on 2026-10-26: the cart page, the catalog sort/filter logic and the
 startup/index contract (`modelIndexIntegrity`). What
 honestly remains:
@@ -347,26 +360,25 @@ zoom 200 %, `prefers-reduced-motion` emulation.
 
 Do **not** mark a row passed without executing it; record issues found.
 
-## 8. Staging capacity test plan (before live deployment — local numbers are not capacity claims)
+## 8. Local disposable load-test safety
 
-The committed local artifacts (`docs/testing/load-results-2026-10-26-*.json`)
-measure this machine against an in-memory MongoDB: they prove the harness and
-catch regressions, **not** production capacity. Before go-live:
+The harness is intentionally restricted to the in-memory backend that it
+starts itself. It has no remote-target override; `LOAD_TEST_BASE` and
+`--allow-remote` are not supported. The E2E server verifies that its own child
+successfully bound the requested port before probing readiness, binds only to
+loopback, and refuses occupied or invalid ports. This prevents a test from
+silently running against a developer service or production target.
 
-1. Provision staging on the production topology: same Node version, real
-   MongoDB (same major version, indexes built), real TLS/reverse proxy,
-   realistic seed with **deep stock**.
-2. Run the same harness against it (rate limits stay production-real):
-   ```bash
-   LOAD_TEST_BASE=https://<staging-host> npm run load:test -- --max-vu 250 --duration 30
-   ```
-3. Go-live capacity gates (all must hold at the expected peak concurrency):
-   - error rate < 1 % over a sustained 15-minute run;
-   - p95 < 1 s (reads) / < 2 s (checkout writes) — compare shape against the
-     local artifact, not absolute parity;
-   - the harness's stock-consistency assertion stays 100 %;
-   - `/health/ready` never flaps; Mongo connections below pool limit; memory
-     stable (no OOM restarts);
-   - no unexpected 429s (rate limiting configured deliberately).
-4. Save the artifact as `docs/testing/load-results-<date>-staging.json` and
-   reference it from `docs/10` before re-issuing the readiness decision.
+Run a short local check from `backend/`:
+
+```bash
+npm run load:test -- --max-vu 50 --duration 5
+```
+
+Concurrency is capped at 250 virtual users and each level at 300 seconds.
+Requests time out after 10 seconds, collected response bodies are capped at
+1 MiB, and the harness retains the weighted scenario mix, checkout stock
+consistency check, and performance artifact. Local results demonstrate the
+harness and catch regressions; they are **not** production-capacity claims.
+Staging capacity validation requires a separately approved tool and target;
+do not repurpose this local-only harness for remote testing.

@@ -2,6 +2,10 @@
 node_modules
 dist
 coverage
+src/__tests__/
+src/test/
+vitest.config.ts
+scripts/
 .git
 .gitignore
 .env
@@ -11,3 +15,7 @@ coverage
 .DS_Store
 .vscode
 .idea
+*.md
+.env.example
+Dockerfile
+.dockerignore

@@ -2,11 +2,18 @@
 # Dependencies
 node_modules
 **/node_modules
+__tests__/
+scripts/
+docs/
+coverage/
+.nyc_output/
 
 # Environment secrets
 .env
 .env.*
 !.env.example
+.env.example
+env.example
 
 # Git
 .git
@@ -17,14 +24,13 @@ node_modules
 logs/
 npm-debug.log*
 
-# Test and coverage files
-coverage/
-.nyc_output/
-
 # Editor / OS
 .DS_Store
 .vscode/
 .idea/
+*.md
+Dockerfile
+.dockerignore
 
 # Build and temporary files
 dist/

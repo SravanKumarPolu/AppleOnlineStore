@@ -705,7 +705,16 @@ class SocketService {
       this.#log(`🔗 ${identity.kind} connected: ${identity.email}`);
 
       socket.on(REALTIME_EVENTS.JOIN_ORDER_ROOM, (orderId, ack) => {
-        this.#handleJoinOrderRoom(socket, orderId, ack);
+        this.#handleJoinOrderRoom(socket, orderId, ack).catch((error) => {
+          this.#log('Order room join failed:', redactError(error));
+          if (typeof ack === 'function') {
+            try {
+              ack({ ok: false, error: 'error' });
+            } catch (ackError) {
+              this.#log('Order room join acknowledgement failed:', redactError(ackError));
+            }
+          }
+        });
       });
 
       socket.on(REALTIME_EVENTS.LEAVE_ORDER_ROOM, (orderId) => {

@@ -52,6 +52,12 @@ expectations.
 Read both before planning DevOps Phase 01; where they differ, `docs/10` wins
 because it was executed after the fixes.
 
+On 2026-12-07 this Phase 5 pass re-ran the local suites: backend **74 suites /
+1066 tests**, storefront **26 files / 170 tests**, admin **15 files / 85 tests**,
+and Playwright **57/57** across Chromium, Firefox, and WebKit. See
+`docs/10-FINAL-STABILIZATION-REPORT.md` §19 for the exact results, known
+pre-existing lint failure, and blocked Docker/remote SonarCloud checks.
+
 **Everything else at the repo root is HISTORY, not truth** (see §6).
 
 ## 2. Repository layout
@@ -69,21 +75,21 @@ NovaCart/
 ## 3. Command truth table (verified — copy these, not package.json)
 
 ```bash
-# Backend regression suite — THE canonical gate (47 suites / 534 tests, 2026-11-04)
+# Backend regression suite — latest local pass: 74 suites / 1066 tests (2026-12-07)
 cd backend && npm run test:security
 # equivalent: node --experimental-vm-modules node_modules/.bin/jest --runInBand
 
-cd backend && npm run lint            # clean
-cd backend && npm run build           # real syntax check (node --check over 100 files)
+cd backend && npm run lint            # one pre-existing unused resolve in distributionOutputIntegration.spec.js:23
+cd backend && npm run build           # real syntax check (node --check over 153 files)
 cd backend && npm run security:secrets       # tracked files + full history; never prints values
 cd backend && npm run security:dangling      # unreachable git objects; exits 1 while one holds a LIVE credential
 cd backend && npm run security:distribution  # archive policy: no .env/keys/logs (git-archive ZIPs only after this passes)
 cd backend && npm run security:rotation -- --exposed-blob <sha>   # per provider: current works / exposed revoked
 cd backend && npm run verify:old-credentials -- --exposed-blob <sha>  # old admin password + old JWT secret must both be 401
-cd frontend && npm run lint && npm run type-check && npm run test -- --run   # 25 files / 142 tests (vitest 5)
+cd frontend && npm run lint && npm run type-check && npm run test -- --run   # 26 files / 170 tests (vitest 5)
 cd frontend && npm run build          # PWA build
-cd frontend && npm run test:e2e       # real-browser E2E (Playwright, 3 spec files / 18 tests × 3 engines = 54: COD + Card + UI audit + password recovery + a11y)
-cd admin && npm run test -- --run     # 13 files / 70 tests (vitest 5)
+cd frontend && npm run test:e2e       # real-browser E2E (Playwright, 19 tests × 3 engines = 57)
+cd admin && npm run test -- --run     # 15 files / 85 tests (vitest 5)
 cd admin && npm run lint && npm run type-check && npm run build
 
 # All three dev servers
@@ -347,7 +353,7 @@ When a history file contradicts `docs/`, **`docs/` wins.**
 
 1. **Regression gate before any merge:** `cd backend && npm run
    test:security` + frontend lint/type-check/test/build + admin
-   lint/type-check/test/build (admin gate: 13 files / 71 tests; the shipped
+   lint/type-check/test/build (latest admin run: 15 files / 85 tests; the shipped
    admin surface is fully covered). Baseline evidence and numbers:
    [docs/devops/00-PRE-DEVOPS-QUALITY-BASELINE.md](docs/devops/00-PRE-DEVOPS-QUALITY-BASELINE.md).
 2. **Webhook changes are high-risk**: extend the state-machine specs

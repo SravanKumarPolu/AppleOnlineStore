@@ -5,7 +5,7 @@ WORKDIR /app
 
 COPY package*.json ./
 
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 # Stage 2: Production runtime
 FROM node:24-alpine
@@ -25,8 +25,18 @@ RUN rm -rf /usr/local/lib/node_modules/npm \
 # Copy production dependencies
 COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
 
-# Copy application files
-COPY --chown=node:node . .
+# Copy only runtime application files
+COPY --chown=node:node app.js server.js ./
+COPY --from=dependencies --chown=node:node /app/package.json ./package.json
+COPY --chown=node:node config/ ./config/
+COPY --chown=node:node controllers/ ./controllers/
+COPY --chown=node:node middleware/ ./middleware/
+COPY --chown=node:node models/ ./models/
+COPY --chown=node:node routes/ ./routes/
+COPY --chown=node:node services/ ./services/
+COPY --chown=node:node templates/ ./templates/
+COPY --chown=node:node uploads/ ./uploads/
+COPY --chown=node:node utils/ ./utils/
 
 # Ensure application files are readable
 RUN chmod -R a+rX /app

@@ -8,7 +8,7 @@
 // actually receive the order events over the wire, that an unauthenticated
 // socket is refused, and that a dropped connection recovers (reconnect) and
 // keeps delivering events.
-import { describe, it, expect, beforeAll, afterAll, afterEach } from '@jest/globals';
+import { describe, it, expect, beforeAll, afterAll, afterEach, jest } from '@jest/globals';
 import { createServer } from 'node:http';
 import { io as ioClient } from 'socket.io-client';
 import request from 'supertest';
@@ -266,6 +266,20 @@ describe('Socket.IO — real server ↔ real client', () => {
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(leaked).toBe(false);
   }, 30000);
+
+  it('handles a failed order-room join without leaving an unhandled promise', async () => {
+    const admin = await connect(adminToken);
+    const serverSocket = socketService.io.sockets.sockets.get(admin.id);
+    jest.spyOn(serverSocket, 'join').mockImplementationOnce(() => {
+      throw new Error('synthetic room join failure');
+    });
+
+    const acknowledgement = new Promise((resolve) => {
+      admin.emit('join_order_room', String(product._id), resolve);
+    });
+
+    await expect(acknowledgement).resolves.toEqual({ ok: false, error: 'error' });
+  });
 
   it('keeps a user registered while another of their sockets stays connected', async () => {
     const tabOne = await connect(userToken);

@@ -27,6 +27,7 @@ import {
 const server = createServer(app);
 let stopReservationSweeper = null;
 const PORT = process.env.PORT || 3001;
+const HOST = process.env.E2E_LOOPBACK_ONLY === 'true' ? '127.0.0.1' : '0.0.0.0';
 
 // ---------------------------------------------------------------------------
 // Process-level safety nets (no unhandled promise rejection crashes)
@@ -135,12 +136,12 @@ async function startServer() {
 
     await new Promise((resolve, reject) => {
       server.once('error', reject);
-      server.listen(PORT, '0.0.0.0', () => resolve());
+      server.listen(PORT, HOST, () => resolve());
     });
 
     console.log(`🚀 Server started on PORT: ${PORT}`);
     console.log(`🌍 ENV: ${process.env.NODE_ENV}`);
-    console.log(`🌐 Server listening on http://0.0.0.0:${PORT}`);
+    console.log(`🌐 Server listening on http://${HOST}:${PORT}`);
   } catch (error) {
     console.error('❌ Startup failed:', redactError(error));
     process.exit(1);

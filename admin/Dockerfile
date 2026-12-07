@@ -6,9 +6,11 @@ WORKDIR /app
 
 COPY package*.json ./
 
-RUN npm ci
+RUN npm ci --ignore-scripts
 
-COPY . .
+COPY public/ ./public/
+COPY src/ ./src/
+COPY index.html tsconfig.app.json tsconfig.json tsconfig.node.json vite.config.ts ./
 
 # Public build-time configuration. Left empty in the Docker image on purpose:
 # src/config.ts then resolves the API to the page origin, and nginx proxies

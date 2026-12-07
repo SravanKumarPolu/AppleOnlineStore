@@ -964,3 +964,113 @@ every storefront/admin component (only text and icon references changed).
 closed and every executable gate is green, but production release still depends
 on two provider rotations (MongoDB, Cloudinary), the PayPal sandbox lifecycle,
 and the dangling-object purge — all owner actions with the exact commands above.
+
+## 19. Fifth pass (2026-12-07): load-test boundaries, Docker contexts, Socket.IO error handling
+
+This pass addressed the remaining local load-test safety gaps, the reported
+Docker build-context/lifecycle concerns, and an unhandled Socket.IO room-join
+promise. It began from `75db52f` on `fix/phase-5-6b-sonar-remediation`; all
+eight existing security commits remain intact. No push, merge, deployment,
+production request, live payment check, AWS resource change, or Terraform
+apply/destroy was performed.
+
+### 19.1 Findings and focused corrections
+
+| Area | Root cause | Change |
+|---|---|---|
+| Load-test target safety | The harness could accept an arbitrary target and its E2E readiness probe could mistake an unrelated listener for its disposable backend. | The harness now only targets its own loopback child; remote-target overrides are rejected. E2E readiness waits for the child process's successful bind marker. Ports, VU count, and duration are validated. |
+| Load-test resource bounds | Requests did not have explicit timeouts or bounded collected bodies, child process inheritance was broader than needed, and interrupted runs could leave the child active. | Requests time out after 10 seconds, collected response bodies are capped at 1 MiB, the child receives an allowlisted environment and argument-array execution, and SIGINT/SIGTERM abort work and clean up the child. Existing weighted scenarios, checkout checks, and reporting remain. |
+| E2E isolation | The disposable server could bind more broadly and readiness checks were not proof that the owned child had started. | E2E binds to loopback, validates its inputs, confirms its child owns the ready port, and performs bounded child/database cleanup. |
+| Docker build context and lifecycle | Broad copies exposed unnecessary context files; lifecycle scripts needed an explicit policy rather than being disabled without compatibility review. | Dockerfiles now copy only required inputs and runtime files; `.dockerignore` files exclude unnecessary context. `npm ci --ignore-scripts` was checked against the included bcrypt prebuilds and successful local frontend/admin builds. Non-root runtime users remain; actual image builds are still blocked on the unavailable daemon. |
+| Socket.IO promise handling | A rejected asynchronous room-join path could become an unhandled promise rejection. | The join path now handles the rejection, emits a redacted error and failure acknowledgement, and preserves successful authentication, room authorization, and event behavior. |
+
+No public API, database schema, checkout/payment behavior, or successful Socket.IO
+authorization behavior was intentionally changed. The E2E server's loopback
+binding is restricted to its explicit disposable-test mode.
+
+### 19.2 Changed files
+
+| Area | Files |
+|---|---|
+| Load and E2E safety | `backend/scripts/load-test.mjs`, `backend/scripts/e2e-server.mjs`, `backend/server.js`, `backend/__tests__/loadTestSafety.spec.js` |
+| Socket.IO error handling | `backend/services/socketService.js`, `backend/__tests__/socketRealtime.spec.js` |
+| Docker inputs | `backend/Dockerfile`, `backend/.dockerignore`, `admin/Dockerfile`, `admin/.dockerignore` |
+| E2E compatibility | `frontend/playwright.config.ts` |
+| Test guidance and final report | `AGENTS.md`, `docs/07-TESTING_PLAN.md`, `docs/testing/TEST_STRATEGY.md`, this section |
+
+### 19.3 Executed local verification
+
+Commands ran against local disposable services and synthetic test fixtures.
+They did not contact production services.
+
+| Gate | Command / evidence | Result |
+|---|---|---|
+| Focused load and Socket.IO regressions | `cd backend && npm run test:security -- --runTestsByPath __tests__/loadTestSafety.spec.js __tests__/socketRealtime.spec.js` | **2 suites / 15 tests PASS** |
+| Backend full regression | `cd backend && npm run test:security` | Final run: **74 suites / 1,066 tests PASS**, exit 0. An earlier run passed all 1,066 tests but one MongoDB-memory-server teardown exceeded the 30-second Jest hook limit; the failing `productCatalogReads.spec.js` passed alone (12/12), and the complete rerun passed. |
+| Backend syntax | `cd backend && npm run build` | PASS — syntax check across 153 files. |
+| Backend changed-file lint | ESLint on changed backend JavaScript files | PASS. The repository-wide `npm run lint` still reports the pre-existing unused `resolve` in `backend/__tests__/distributionOutputIntegration.spec.js:23`; this file is unrelated and unchanged. |
+| Storefront | `cd frontend && npm run lint && npm run type-check && npm run test -- --run && npm run build` | PASS — 26 files / 170 tests; lint, type-check, and production build passed. |
+| Admin | `cd admin && npm run lint && npm run type-check && npm run test -- --run && npm run build` | PASS — 15 files / 85 tests; lint, type-check, and production build passed. |
+| Browser E2E | `cd frontend && npm run test:e2e` | **57/57 PASS** across Chromium, Firefox, and WebKit. |
+| Disposable load smoke | `LOAD_TEST_PORT=3197 LOAD_TEST_OUT=<session artifact> npm run load:test -- --max-vu 1 --duration 1` | PASS — 143 requests, 0 errors, 0 client errors; 14/14 checkout orders; expected and actual stock both 999,986 from 1,000,000; all post-load readiness checks returned 200. This one-VU, one-second smoke is harness validation, not a capacity claim. CPU was unavailable on macOS and was reported as unavailable rather than zero. |
+| Process cleanup | Listener/process check after the smoke | PASS — no listener remained on port 3197 and no E2E/load-test/MongoDB test child remained. |
+| Diff hygiene | `git diff --check` | PASS. |
+
+The browser E2E run emits expected email-transport-unavailable messages because
+the disposable environment intentionally has no SMTP credentials. They did
+not fail tests or involve real email delivery.
+
+### 19.4 Not verified in this pass
+
+| Item | Status | Evidence / next action |
+|---|---|---|
+| Docker image build/startup | **BLOCKED** | The local Docker daemon/socket was unavailable. Dockerfiles and ignore rules were reviewed, but this pass cannot claim a successful image build or runtime smoke. Run the existing Docker build and startup validation when a daemon is available. |
+| Fresh branch CI | **NOT RUN** | The branch was not pushed, as required without explicit approval; no workflow run exists for this local branch. Do not treat historical workflow evidence as a run for these changes. |
+| Fresh SonarCloud analysis | **BLOCKED** | No current findings export or analysis result was available locally, and the branch was not pushed. Therefore this pass cannot claim that all SonarCloud findings, including high-priority items, were independently reviewed or cleared. Review the fresh analysis after explicit push approval; fix verified findings without suppressions or Quality Gate changes. |
+| AWS monitoring and deployment recovery | **NOT REVALIDATED** | Existing records in `terraform/portfolio/SECURITY.md` describe CloudWatch/SNS checks and outstanding S3 log-delivery/email confirmation. These historical records are not fresh evidence from this pass. No AWS resources were accessed or changed. |
+| Database backup and restore | **NOT IMPLEMENTED / NOT VERIFIED** | The repository does not provide an implemented MongoDB backup/restore workflow; the local readiness smoke is not recovery evidence. |
+| Cross-pod Socket.IO delivery | **UNVERIFIED** | In-repository Redis adapter tests exercise instances in one process. A two-pod test remains required before claiming cross-pod delivery. |
+| Live PayPal lifecycle and provider rotation | **BLOCKED — OWNER ACTION** | See §18: the real sandbox webhook lifecycle is blocked; MongoDB and Cloudinary values in a dangling Git object still require owner-run rotation and purge, and the current PayPal secret still requires rotation. No live verification was performed. |
+
+The observed lint finding is pre-existing and outside this change. The initial
+full-suite teardown timeout is recorded above rather than hidden; it did not
+recur in the isolated test or final full-suite rerun. No new functional
+regression was identified by the executed tests, but unrun Docker, remote CI,
+SonarCloud, AWS, and provider checks remain explicit limits on that conclusion.
+
+### 19.5 Preserved Git history and rollback
+
+The original baseline and eight local security commits were preserved:
+
+```text
+d2788a992baa651a83d748edc2b0b1fcf181b555  baseline
+06cd507
+df2cd92
+b9da8cd
+19f7124
+0a2e523
+68aca50
+955ff45
+75db52f
+```
+
+Rollback the new remediation commit, if needed, with `git revert <new-commit-sha>`
+after reviewing the diff and confirming the target SHA. This preserves existing
+history; do not reset, rebase, or force-push. No rollback has been performed.
+
+### 19.6 Portfolio closure checklist
+
+- [x] Implement focused load-test, Docker context, and Socket.IO error-handling changes.
+- [x] Run backend, storefront, admin, and three-engine browser regression gates.
+- [x] Run a bounded disposable load smoke and verify stock consistency and cleanup.
+- [x] Preserve the existing branch history and document known pre-existing failures.
+- [ ] Build and start Docker images when a local Docker daemon is available.
+- [ ] Review a fresh SonarCloud analysis and branch CI run after explicit push approval.
+- [ ] Complete the owner-run credential rotation/dangling-object and PayPal actions in §18.
+- [ ] Verify AWS monitoring, deployment recovery, and any claimed backup/restore process with fresh evidence.
+
+**Decision: CONDITIONAL PASS for the local code changes; portfolio closure and
+production readiness are not claimed.** Architecture and deployment context
+remain documented in [docs/03-TECH_ARCHITECTURE.md](./03-TECH_ARCHITECTURE.md)
+and [docs/06-DEPLOYMENT.md](./06-DEPLOYMENT.md). The acceptance gaps above are
+bounded owner/environment actions, not a reason to expand this Phase 5 scope.

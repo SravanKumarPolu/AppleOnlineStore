@@ -48,7 +48,7 @@ The strategy deliberately **reuses the repository's existing infrastructure** wh
 | Storefront unit | Vitest + jsdom + @testing-library/react | 12 files covering context, hooks, pages, components |
 | Admin unit | Vitest + jsdom + @testing-library/react (infrastructure added 2026-10-24, ported from storefront) | 13 files — the entire shipped admin surface (incl. the K-6 mobile-nav/404 suites) |
 | Browser E2E | Playwright (real Chromium) + orchestrated real stack (`backend/scripts/e2e-server.mjs` boots in-memory Mongo + real `server.js`; Vite dev server) | 13 specs: money-path checkout + full UI audit |
-| Load/performance | `backend/scripts/load-test.mjs` (Node built-in `http`, no new deps) | 1→10→50→100→250 VU against the real server |
+| Load/performance | `backend/scripts/load-test.mjs` (Node built-in `http`, no new deps) | 1→10→50→100→250 VU against its own disposable loopback backend only |
 | Static quality | ESLint (backend), `tsc --noEmit` (frontend/admin), `vite build` × 2, `npm audit --omit=dev` × 3 | Gate hygiene + dependency CVEs |
 
 **New infrastructure created this engagement (only where existing was insufficient):** the admin vitest setup (admin previously had *zero* tests), the Playwright E2E config + specs (`test:e2e` was previously fictional — K-7), the load harness, and 21 of the 28 backend suites (the repo shipped with 8). Nothing was removed; existing tests were never weakened.

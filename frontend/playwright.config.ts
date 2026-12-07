@@ -22,7 +22,7 @@ import { defineConfig, devices } from '@playwright/test';
 const API_PORT = Number(process.env.E2E_PORT || 3001);
 const WEB_PORT = Number(process.env.E2E_WEB_PORT || 5173);
 const ADMIN_WEB_PORT = Number(process.env.E2E_ADMIN_PORT || 5174);
-const apiUrl = `http://localhost:${API_PORT}`;
+const apiUrl = `http://127.0.0.1:${API_PORT}`;
 const webUrl = `http://localhost:${WEB_PORT}`;
 const adminUrl = `http://localhost:${ADMIN_WEB_PORT}`;
 
