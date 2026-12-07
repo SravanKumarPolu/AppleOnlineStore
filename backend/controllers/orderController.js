@@ -1250,26 +1250,40 @@ async function processCaptureCompletedEvent(event, record) {
 // ---------------------------------------------------------------------------
 const REFUND_EVENT_TYPE = 'PAYMENT.CAPTURE.REFUNDED';
 
+function isValidProviderId(value) {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
 function captureIdFromRefundResource(resource) {
   const links = Array.isArray(resource?.links) ? resource.links : [];
   for (const link of links) {
-    const match = /\/payments\/captures\/([^/?#]+)/.exec(String(link?.href || ''));
+    if (typeof link?.href !== 'string') continue;
+    const match = /\/payments\/captures\/([^/?#]+)/.exec(link.href);
     if (match) return match[1];
   }
-  return resource?.supplementary_data?.related_ids?.capture_id || null;
+  const captureId = resource?.supplementary_data?.related_ids?.capture_id;
+  return isValidProviderId(captureId) ? captureId : null;
 }
 
 async function processRefundEvent(event) {
   const resource = event.resource || {};
-  const refundId = resource.id;
+  const refundId = isValidProviderId(resource.id) ? resource.id : null;
   const status = String(resource.status || '').toUpperCase();
   const captureId = captureIdFromRefundResource(resource);
   const amount = resource.amount;
   const cents = parseAmountToCents(amount?.value);
 
   let order = null;
-  if (refundId) order = await orderModel.findOne({ refundId });
-  if (!order && captureId) order = await orderModel.findOne({ paypalCaptureId: captureId });
+  if (isValidProviderId(refundId)) {
+    order = await orderModel.findOne({
+      refundId: { $eq: refundId },
+    });
+  }
+  if (!order && isValidProviderId(captureId)) {
+    order = await orderModel.findOne({
+      paypalCaptureId: { $eq: captureId },
+    });
+  }
 
   if (!order) {
     return {
@@ -1351,7 +1365,13 @@ const handlePayPalWebhook = async (req, res) => {
     const event = req.body;
 
     // 1. Structural validation — reject malformed payloads immediately.
-    if (!event || typeof event !== 'object' || !event.id || !event.event_type) {
+    if (
+      !event ||
+      typeof event !== 'object' ||
+      Array.isArray(event) ||
+      !isValidProviderId(event.id) ||
+      !isValidProviderId(event.event_type)
+    ) {
       return res.status(400).json({ success: false, message: 'Malformed webhook event' });
     }
 
@@ -1383,7 +1403,7 @@ const handlePayPalWebhook = async (req, res) => {
       event.event_type === 'PAYMENT.CAPTURE.COMPLETED' ||
       event.event_type === REFUND_EVENT_TYPE
     ) {
-      if (!captureId) {
+      if (!isValidProviderId(captureId)) {
         return res.status(400).json({ success: false, message: 'Malformed capture resource' });
       }
       const amount = event.resource.amount;

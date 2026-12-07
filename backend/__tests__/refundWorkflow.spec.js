@@ -347,6 +347,75 @@ describe('refund reconciliation through the signed PayPal webhook', () => {
     },
   });
 
+  it.each([
+    ['operator object', { $ne: null }],
+    ['array', ['REFUND-1']],
+    ['number', 12345],
+    ['empty string', ''],
+    ['whitespace', '   '],
+  ])('rejects a malformed refund identifier: %s', async (_label, invalidId) => {
+    const product = await makeProduct();
+    const order = await makeOrder(product, {
+      refundStatus: 'pending',
+      refundId: 'REFUND-1',
+    });
+
+    setActiveWebhookVerifier({ verify: async () => ({ verified: true }) });
+
+    const event = refundEvent({ id: invalidId });
+    const response = await signedHeaders(
+      request(app).post('/api/orders/paypal/webhook')
+    ).send(event);
+
+    expect(response.status).toBe(400);
+
+    const untouched = await orderModel.findById(order._id);
+
+    expect(untouched.paymentStatus).toBe('completed');
+    expect(untouched.refundStatus).toBe('pending');
+    expect((await productModel.findById(product._id)).stockQuantity).toBe(10);
+    expect(await webhookEventModel.exists({ eventId: event.id })).toBeNull();
+  });
+
+  it('does not match an order through a malformed fallback capture identifier', async () => {
+    const product = await makeProduct();
+    const order = await makeOrder(product, {
+      refundStatus: 'pending',
+      refundId: 'REFUND-ORIGINAL',
+    });
+
+    setActiveWebhookVerifier({ verify: async () => ({ verified: true }) });
+
+    const event = refundEvent({
+      id: 'REFUND-UNMATCHED',
+      links: [],
+      supplementary_data: {
+        related_ids: {
+          capture_id: { $ne: null },
+        },
+      },
+    });
+
+    const response = await signedHeaders(
+      request(app).post('/api/orders/paypal/webhook')
+    ).send(event);
+
+    expect(response.status).toBe(200);
+
+    const untouched = await orderModel.findById(order._id);
+
+    expect(untouched.paymentStatus).toBe('completed');
+    expect(untouched.refundStatus).toBe('pending');
+    expect((await productModel.findById(product._id)).stockQuantity).toBe(10);
+
+    const record = await webhookEventModel.findOne({
+      eventId: event.id,
+    }).lean();
+
+    expect(record.status).toBe('unresolved');
+    expect(record.result).toBe('refund_unknown_order');
+  });
+
   it('completes a PENDING refund, restores stock once and ignores duplicates', async () => {
     const product = await makeProduct();
     const order = await makeOrder(product);
