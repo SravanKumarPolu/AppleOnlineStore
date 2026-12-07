@@ -4,7 +4,12 @@ variable "monitoring_email" {
 }
 
 resource "aws_sns_topic" "monitoring" {
-  name = "novacart-portfolio-alerts"
+  name              = "novacart-portfolio-alerts"
+  kms_master_key_id = aws_kms_key.monitoring.arn
+
+  depends_on = [
+    aws_iam_role_policy.backup_notification_encryption
+  ]
 }
 
 resource "aws_sns_topic_subscription" "monitoring_email" {

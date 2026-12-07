@@ -1,6 +1,6 @@
 resource "aws_cloudwatch_log_group" "backend" {
   name              = "/novacart/portfolio/backend"
-  retention_in_days = 7
+  retention_in_days = 365
 }
 
 resource "aws_iam_role_policy" "cloudwatch_logs" {
