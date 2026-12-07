@@ -18,7 +18,7 @@
 // scanned for assignments too; only values that are clearly synthetic (short,
 // or containing test/fake/sample/etc.) are waived. Credential-SHAPED patterns
 // (private keys, PayPal secrets, AWS keys, …) are never waived.
-import { execSync } from 'node:child_process';
+import { runGit } from './lib/safe-git.mjs';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,9 +29,8 @@ import { fileURLToPath } from 'node:url';
 // frontend/.env.example passed `npm run security:secrets`). Anchor every git
 // call and every file read at the REPO TOPLEVEL so the gate is whole-repo
 // regardless of where npm ran it.
-const TOPLEVEL = execSync('git rev-parse --show-toplevel', {
-  cwd: dirname(dirname(fileURLToPath(import.meta.url))), // backend/
-  encoding: 'utf8',
+const TOPLEVEL = runGit(['rev-parse', '--show-toplevel'], {
+  cwd: dirname(dirname(fileURLToPath(import.meta.url))),
 }).trim();
 
 // Values that are obviously templates — same spirit as
@@ -132,7 +131,7 @@ export function analyzeText(text, where) {
 }
 
 function scanWorkingTree() {
-  const files = execSync('git ls-files', { cwd: TOPLEVEL, encoding: 'utf8' })
+  const files = runGit(['ls-files'], { cwd: TOPLEVEL })
     .split('\n')
     .filter(Boolean)
     // Lock files and images are noise; .env files must never be tracked.
@@ -159,9 +158,18 @@ function scanWorkingTree() {
 
 function scanHistory() {
   // Diff every commit, but only the lines an assignment/pattern can hide in.
-  const log = execSync('git log --all -p --no-color -- . ":(exclude)*package-lock.json"', {
+  const log = runGit([
+    'log',
+    '--all',
+    '-p',
+    '--no-color',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--',
+    '.',
+    ':(exclude)*package-lock.json',
+  ], {
     cwd: TOPLEVEL,
-    encoding: 'utf8',
     maxBuffer: 1024 * 1024 * 256,
   });
 

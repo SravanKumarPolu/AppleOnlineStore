@@ -27,15 +27,27 @@
 //   node scripts/audit-dangling-blobs.mjs                 # uses backend/.env
 //   node scripts/audit-dangling-blobs.mjs --env path/.env
 //   node scripts/audit-dangling-blobs.mjs --json          # machine-readable
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { runGit } from './lib/safe-git.mjs';
+import {
+  readFileSync,
+  realpathSync,
+  lstatSync,
+  statSync,
+} from 'node:fs';
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyzeText } from './scan-secrets.mjs';
 
-const TOPLEVEL = execFileSync('git', ['rev-parse', '--show-toplevel'], {
-  cwd: dirname(dirname(fileURLToPath(import.meta.url))), // backend/
-  encoding: 'utf8',
+const TOPLEVEL = runGit(['rev-parse', '--show-toplevel'], {
+  cwd: dirname(dirname(fileURLToPath(import.meta.url))),
 }).trim();
 
 // Keys whose value must never be readable from an unreachable object. Includes
@@ -164,9 +176,9 @@ export function summarize(blobs, hasBaseline) {
       key: entry.key,
       identifier: entry.identifier,
       live: entry.states.has('LIVE'),
-      states: [...entry.states].sort(),
+      states: [...entry.states].sort((a, b) => a.localeCompare(b)),
       lengths: [...entry.lengths].sort((a, b) => a - b),
-      blobs: [...entry.blobs].sort(),
+      blobs: [...entry.blobs].sort((a, b) => a.localeCompare(b)),
     }))
     .sort((a, b) => a.key.localeCompare(b.key));
 
@@ -182,18 +194,11 @@ export function summarize(blobs, hasBaseline) {
 }
 
 function listUnreachable() {
-  let out = '';
-  try {
-    out = execFileSync('git', ['fsck', '--unreachable', '--no-reflogs'], {
-      cwd: TOPLEVEL,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-  } catch (error) {
-    // fsck exits non-zero on dangling objects in some git versions; keep stdout.
-    out = error.stdout ? String(error.stdout) : '';
-    if (!out) throw error;
-  }
+  // Never treat partial output from a failed Git command as a complete audit.
+  const out = runGit(['fsck', '--unreachable', '--no-reflogs'], {
+    cwd: TOPLEVEL,
+  });
+
   const objects = [];
   for (const line of out.split('\n')) {
     const match = /^unreachable (\w+) ([0-9a-f]{40})$/.exec(line.trim());
@@ -202,30 +207,147 @@ function listUnreachable() {
   return objects;
 }
 
+export function requireGitObjectId(value) {
+  if (
+    typeof value !== 'string' ||
+    !/^[0-9a-f]{40}$/.test(value)
+  ) {
+    throw new TypeError('Invalid Git object identifier');
+  }
+
+  return value;
+}
+
 function readBlob(sha, limit) {
+  const objectId = requireGitObjectId(sha);
+
   const size = Number(
-    execFileSync('git', ['cat-file', '-s', sha], { cwd: TOPLEVEL, encoding: 'utf8' }).trim()
+    runGit(['cat-file', '-s', objectId], { cwd: TOPLEVEL }).trim()
   );
+  if (!Number.isSafeInteger(size) || size < 0) {
+    throw new Error('Invalid Git blob size');
+  }
+
   if (size > limit) return { text: null, size };
-  const text = execFileSync('git', ['cat-file', '-p', sha], {
+  const text = runGit(['cat-file', '-p', objectId], {
     cwd: TOPLEVEL,
-    encoding: 'utf8',
     maxBuffer: limit * 2,
   });
   return { text, size };
+}
+
+function isInsideRepository(root, candidate) {
+  const rel = relative(root, candidate);
+
+  return (
+    rel !== '' &&
+    rel !== '..' &&
+    !rel.startsWith(`..${sep}`) &&
+    !isAbsolute(rel)
+  );
+}
+
+export function resolveAuditEnvPath(input, repositoryRoot = TOPLEVEL) {
+  if (
+    typeof input !== 'string' ||
+    input.trim() === '' ||
+    input.includes('\0')
+  ) {
+    throw new TypeError('Invalid audit environment file path');
+  }
+
+  const root = realpathSync(repositoryRoot);
+  const candidate = resolve(input);
+
+  if (!isInsideRepository(root, candidate)) {
+    throw new Error('Audit environment file must be inside repository');
+  }
+
+  if (!/^\.env(?:\.[A-Za-z0-9_-]+)*$/.test(basename(candidate))) {
+    throw new Error('Audit requires an environment file');
+  }
+
+  // Validate the parent even when the default .env does not exist.
+  const parent = realpathSync(dirname(candidate));
+
+  if (parent !== root && !isInsideRepository(root, parent)) {
+    throw new Error('Audit environment directory escapes repository');
+  }
+
+  let entry;
+
+  try {
+    entry = lstatSync(candidate);
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+
+  if (entry.isSymbolicLink()) {
+    throw new Error('Symbolic-link environment files are not allowed');
+  }
+
+  const canonical = realpathSync(candidate);
+
+  if (!isInsideRepository(root, canonical)) {
+    throw new Error('Audit environment file escapes repository');
+  }
+
+  const metadata = statSync(canonical);
+
+  if (!metadata.isFile()) {
+    throw new Error('Audit environment path must be a regular file');
+  }
+
+  if (metadata.size > 1024 * 1024) {
+    throw new Error('Audit environment file exceeds size limit');
+  }
+
+  return canonical;
+}
+
+export function auditExitCode(report, blobs, skipped = 0) {
+  if (!Number.isSafeInteger(skipped) || skipped < 0) {
+    throw new TypeError('Invalid skipped blob count');
+  }
+
+  // Uninspected blobs prevent a complete security assessment.
+  if (skipped > 0) return 2;
+
+  const hasCredentialPatterns = blobs.some(
+    (blob) => Array.isArray(blob.patterns) && blob.patterns.length > 0
+  );
+
+  return (
+    report.live.length > 0 ||
+    report.unverifiable.length > 0 ||
+    hasCredentialPatterns
+  ) ? 1 : 0;
 }
 
 function main() {
   const argv = process.argv.slice(2);
   const json = argv.includes('--json');
   const envFlag = argv.indexOf('--env');
-  const envPath =
-    envFlag !== -1 && argv[envFlag + 1]
+  if (
+    envFlag !== -1 &&
+    (!argv[envFlag + 1] || argv[envFlag + 1].startsWith('--'))
+  ) {
+    throw new Error('--env requires an environment file path');
+  }
+
+  const requestedEnvPath =
+    envFlag !== -1
       ? resolve(argv[envFlag + 1])
       : join(TOPLEVEL, 'backend/.env');
 
+  const envPath = resolveAuditEnvPath(requestedEnvPath);
+
   let current = null;
-  if (existsSync(envPath)) current = parseEnvFile(readFileSync(envPath, 'utf8'));
+
+  if (envPath !== null) {
+    current = parseEnvFile(readFileSync(envPath, 'utf8'));
+  }
 
   const objects = listUnreachable();
   const blobs = objects.filter((object) => object.type === 'blob');
@@ -261,6 +383,7 @@ function main() {
   }
 
   const report = summarize(scanned, current !== null);
+  const exitCode = auditExitCode(report, scanned, skipped);
 
   if (json) {
     console.log(
@@ -268,6 +391,8 @@ function main() {
         {
           toplevel: TOPLEVEL,
           baseline: current ? 'loaded' : 'absent',
+          complete: skipped === 0,
+          exitCode,
           unreachable: {
             total: objects.length,
             blobs: blobs.length,
@@ -305,8 +430,10 @@ function main() {
       console.log(
         `❌ LIVE values still readable from unreachable objects: ${report.live.map((k) => k.key).join(', ')}`
       );
+    } else if (exitCode === 0) {
+      console.log('✅ No current secret credential detected in scanned unreachable objects.');
     } else {
-      console.log('✅ No unreachable object holds a current value of a secret credential.');
+      console.log('⚠️ Audit contains unresolved findings or uninspected blobs.');
     }
     if (report.liveIdentifiers.length) {
       console.log(
@@ -328,15 +455,15 @@ function main() {
     console.log('  git reflog expire --expire=now --all && git gc --prune=now');
   }
 
-  const failed = report.live.length > 0 || report.unverifiable.length > 0;
-  process.exit(failed ? 1 : 0);
+  process.exit(exitCode);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     main();
-  } catch (error) {
-    console.error(`❌ dangling-object audit could not run: ${error.message}`);
+  } catch {
+    // Child-process errors can contain captured credential-bearing output.
+    console.error('❌ Dangling-object audit could not complete safely.');
     process.exit(2);
   }
 }
