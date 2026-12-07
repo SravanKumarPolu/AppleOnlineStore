@@ -61,6 +61,15 @@ function isValidObjectId(id) {
   return typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id) && mongoose.isValidObjectId(id);
 }
 
+// Validate database identifiers before constructing equality filters.
+function requireDatabaseObjectId(value) {
+  if (!mongoose.isObjectIdOrHexString(value)) {
+    throw new TypeError('Invalid database object identifier');
+  }
+
+  return new mongoose.Types.ObjectId(value);
+}
+
 // Validates the items[] shape (never trusts client prices for real products).
 function validateOrderItems(items) {
   if (!Array.isArray(items) || items.length === 0) {
@@ -850,7 +859,7 @@ const capturePayPalPayment = async (req, res) => {
         // paid. Fail closed with an ops alert.
         await orderModel
           .updateOne(
-            { _id: existingOrder._id },
+            { _id: { $eq: requireDatabaseObjectId(existingOrder._id) } },
             { $set: { paypalCaptureId: captureId, paypalTransactionId: transactionId } }
           )
           .catch((bookkeepingError) => {
@@ -1590,8 +1599,10 @@ const handlePayPalWebhook = async (req, res) => {
 
 /** Mark a refund completed and return the reserved units. Idempotent. */
 async function settleRefundCompleted(orderId, { refundId = null, method = 'paypal' } = {}) {
+  const validatedOrderId = requireDatabaseObjectId(orderId);
+
   const updated = await orderModel.findOneAndUpdate(
-    { _id: orderId, paymentStatus: 'completed', refundStatus: { $in: ['pending', null] } },
+    { _id: { $eq: validatedOrderId }, paymentStatus: 'completed', refundStatus: { $in: ['pending', null] } },
     {
       $set: {
         paymentStatus: 'refunded',
@@ -1621,8 +1632,10 @@ async function settleRefundCompleted(orderId, { refundId = null, method = 'paypa
 
 /** Record a refund that PayPal accepted but has not completed yet. */
 async function settleRefundPending(orderId, { refundId = null, method = 'paypal' } = {}) {
+  const validatedOrderId = requireDatabaseObjectId(orderId);
+
   return orderModel.findOneAndUpdate(
-    { _id: orderId, paymentStatus: 'completed', refundStatus: { $in: ['pending', null] } },
+    { _id: { $eq: validatedOrderId }, paymentStatus: 'completed', refundStatus: { $in: ['pending', null] } },
     { $set: { refundId, refundMethod: method, refundLastError: null } },
     { new: true }
   );
@@ -1630,8 +1643,10 @@ async function settleRefundPending(orderId, { refundId = null, method = 'paypal'
 
 /** Record a definitive gateway rejection (no refund was created). */
 async function settleRefundFailed(orderId, error) {
+  const validatedOrderId = requireDatabaseObjectId(orderId);
+
   return orderModel.findOneAndUpdate(
-    { _id: orderId, refundStatus: { $in: ['pending', null] } },
+    { _id: { $eq: validatedOrderId }, refundStatus: { $in: ['pending', null] } },
     {
       $set: {
         refundStatus: 'failed',
@@ -1727,7 +1742,7 @@ const refundOrder = async (req, res) => {
     //    move the order into 'pending'.
     const claim = await orderModel.findOneAndUpdate(
       {
-        _id: order._id,
+        _id: { $eq: requireDatabaseObjectId(order._id) },
         paymentStatus: 'completed',
         refundStatus: { $in: [null, 'failed'] },
       },
@@ -1802,7 +1817,7 @@ const refundOrder = async (req, res) => {
         // No refund id means later webhook events cannot be matched to this
         // order. Treat as indeterminate rather than assuming anything.
         await orderModel.updateOne(
-          { _id: claim._id },
+          { _id: { $eq: requireDatabaseObjectId(claim._id) } },
           { $set: { refundLastError: 'PayPal response contained no refund id' } }
         );
         alertUnresolvedWebhook('refund_indeterminate', {
@@ -1864,7 +1879,7 @@ const refundOrder = async (req, res) => {
 
       // Unknown status: keep the reconcilable pending state, never guess.
       await orderModel.updateOne(
-        { _id: claim._id },
+        { _id: { $eq: requireDatabaseObjectId(claim._id) } },
         { $set: { refundId, refundLastError: `unexpected PayPal refund status: ${status || 'none'}` } }
       );
       alertUnresolvedWebhook('refund_indeterminate', {
