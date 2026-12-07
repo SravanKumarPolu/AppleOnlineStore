@@ -996,6 +996,7 @@ binding is restricted to its explicit disposable-test mode.
 | Socket.IO error handling | `backend/services/socketService.js`, `backend/__tests__/socketRealtime.spec.js` |
 | Docker inputs | `backend/Dockerfile`, `backend/.dockerignore`, `admin/Dockerfile`, `admin/.dockerignore` |
 | E2E compatibility | `frontend/playwright.config.ts` |
+| Secret-scanner classification | `backend/scripts/scan-secrets.mjs`, `backend/__tests__/secretScanner.spec.js` |
 | Test guidance and final report | `AGENTS.md`, `docs/07-TESTING_PLAN.md`, `docs/testing/TEST_STRATEGY.md`, this section |
 
 ### 19.3 Executed local verification
@@ -1006,7 +1007,8 @@ They did not contact production services.
 | Gate | Command / evidence | Result |
 |---|---|---|
 | Focused load and Socket.IO regressions | `cd backend && npm run test:security -- --runTestsByPath __tests__/loadTestSafety.spec.js __tests__/socketRealtime.spec.js` | **2 suites / 15 tests PASS** |
-| Backend full regression | `cd backend && npm run test:security` | Final run: **74 suites / 1,066 tests PASS**, exit 0. An earlier run passed all 1,066 tests but one MongoDB-memory-server teardown exceeded the 30-second Jest hook limit; the failing `productCatalogReads.spec.js` passed alone (12/12), and the complete rerun passed. |
+| Secret-scanner regression | `cd backend && npm run test:security -- --runTestsByPath __tests__/secretScanner.spec.js` | **1 suite / 13 tests PASS**; regression checks preserve detection of random-looking secrets while recognizing environment/config references and prefixed test constants. |
+| Backend full regression | `cd backend && npm run test:security` | Final run: **74 suites / 1,068 tests PASS**, exit 0. An earlier run passed all 1,066 tests but one MongoDB-memory-server teardown exceeded the 30-second Jest hook limit; the failing `productCatalogReads.spec.js` passed alone (12/12), and the complete rerun passed. |
 | Backend syntax | `cd backend && npm run build` | PASS — syntax check across 153 files. |
 | Backend changed-file lint | ESLint on changed backend JavaScript files | PASS. The repository-wide `npm run lint` still reports the pre-existing unused `resolve` in `backend/__tests__/distributionOutputIntegration.spec.js:23`; this file is unrelated and unchanged. |
 | Storefront | `cd frontend && npm run lint && npm run type-check && npm run test -- --run && npm run build` | PASS — 26 files / 170 tests; lint, type-check, and production build passed. |
@@ -1014,6 +1016,7 @@ They did not contact production services.
 | Browser E2E | `cd frontend && npm run test:e2e` | **57/57 PASS** across Chromium, Firefox, and WebKit. |
 | Disposable load smoke | `LOAD_TEST_PORT=3197 LOAD_TEST_OUT=<session artifact> npm run load:test -- --max-vu 1 --duration 1` | PASS — 143 requests, 0 errors, 0 client errors; 14/14 checkout orders; expected and actual stock both 999,986 from 1,000,000; all post-load readiness checks returned 200. This one-VU, one-second smoke is harness validation, not a capacity claim. CPU was unavailable on macOS and was reported as unavailable rather than zero. |
 | Process cleanup | Listener/process check after the smoke | PASS — no listener remained on port 3197 and no E2E/load-test/MongoDB test child remained. |
+| Secret scan | `cd backend && npm run security:secrets` | PASS — clean working tree and history after correcting two scanner misclassifications: a prefixed test constant and `config.*` references were being parsed as credential assignments. No values were printed; no findings were excluded or waived beyond the existing synthetic-fixture policy. |
 | Diff hygiene | `git diff --check` | PASS. |
 
 The browser E2E run emits expected email-transport-unavailable messages because
@@ -1053,12 +1056,13 @@ b9da8cd
 955ff45
 75db52f
 c921810  this pass: load-test, Docker context, and Socket.IO hardening
+978aa14  this pass: secret-scanner assignment classification
 ```
 
-Rollback this pass's implementation, if needed, with `git revert c921810`
-after reviewing the diff. This preserves existing history; do not reset, rebase,
-or force-push. Update this report to reflect any rollback. No rollback has been
-performed.
+Rollback this pass's implementation, if needed, with `git revert 978aa14` and
+then `git revert c921810` after reviewing the diff. This preserves existing
+history; do not reset, rebase, or force-push. Update this report to reflect any
+rollback. No rollback has been performed.
 
 ### 19.6 Portfolio closure checklist
 

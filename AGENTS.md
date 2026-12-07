@@ -53,7 +53,7 @@ Read both before planning DevOps Phase 01; where they differ, `docs/10` wins
 because it was executed after the fixes.
 
 On 2026-12-07 this Phase 5 pass re-ran the local suites: backend **74 suites /
-1066 tests**, storefront **26 files / 170 tests**, admin **15 files / 85 tests**,
+1068 tests**, storefront **26 files / 170 tests**, admin **15 files / 85 tests**,
 and Playwright **57/57** across Chromium, Firefox, and WebKit. See
 `docs/10-FINAL-STABILIZATION-REPORT.md` §19 for the exact results, known
 pre-existing lint failure, and blocked Docker/remote SonarCloud checks.
@@ -75,7 +75,7 @@ NovaCart/
 ## 3. Command truth table (verified — copy these, not package.json)
 
 ```bash
-# Backend regression suite — latest local pass: 74 suites / 1066 tests (2026-12-07)
+# Backend regression suite — latest local pass: 74 suites / 1068 tests (2026-12-07)
 cd backend && npm run test:security
 # equivalent: node --experimental-vm-modules node_modules/.bin/jest --runInBand
 

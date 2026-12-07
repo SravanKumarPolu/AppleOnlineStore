@@ -5,7 +5,7 @@
 > [docs/10-FINAL-STABILIZATION-REPORT.md](./10-FINAL-STABILIZATION-REPORT.md);
 > the preserved pre-fix baseline is
 > [devops/00-PRE-DEVOPS-QUALITY-BASELINE.md](./devops/00-PRE-DEVOPS-QUALITY-BASELINE.md)).
-> Latest local re-execution (2026-12-07): **backend 74 suites / 1066 tests
+> Latest local re-execution (2026-12-07): **backend 74 suites / 1068 tests
 > PASS · frontend 26 files / 170 tests PASS · admin 15 files / 85 tests PASS ·
 > storefront E2E 19 tests × Chromium/Firefox/WebKit = 57 PASS.** See
 > [docs/10-FINAL-STABILIZATION-REPORT.md](./10-FINAL-STABILIZATION-REPORT.md)
@@ -69,7 +69,7 @@ security decision and DB write executes for real.
 
 The table in §1 lists only the suites that existed when this file was first
 written. The inventory snapshot on **2026-11-04** covered 47 spec files / 534
-tests; the latest local execution on 2026-12-07 ran 74 suites / 1066 tests.
+tests; the latest local execution on 2026-12-07 ran 74 suites / 1068 tests.
 The entries below are the suites documented in that snapshot, not an exhaustive
 listing of all later additions:
 
