@@ -149,6 +149,90 @@ describe('POST /api/orders — COD/Card order creation (K-1 fix)', () => {
     }
   );
 
+  it.each([
+    ['operator object product ID', { productId: { $ne: null } }],
+    ['array product ID', { productId: ['invalid'] }],
+    ['invalid ObjectId', { productId: 'invalid-product-id' }],
+    ['negative quantity', { quantity: -1 }],
+    ['fractional quantity', { quantity: 1.5 }],
+    ['excessive quantity', { quantity: 1000 }],
+  ])('rejects %s without changing inventory', async (_label, overrides) => {
+    const before = await productModel.findById(product._id);
+    const orderCount = await orderModel.countDocuments({
+      userId: user._id,
+    });
+
+    const response = await placeOrderRequest({
+      items: [{ ...item(), ...overrides }],
+      address,
+      paymentMethod: 'COD',
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.success).toBe(false);
+
+    const after = await productModel.findById(product._id);
+
+    expect(after.stockQuantity).toBe(before.stockQuantity);
+
+    expect(await orderModel.countDocuments({
+      userId: user._id,
+    })).toBe(orderCount);
+  });
+
+  it('rolls back earlier stock reservations when a later item has insufficient inventory', async () => {
+    const unavailable = await productModel.create({
+      name: 'Insufficient Stock Product',
+      description: 'Inventory rollback security fixture',
+      price: 10,
+      image: ['https://example.com/product.png'],
+      category: 'iPhone',
+      subCategory: 'Pro',
+      color: ['Black'],
+      inStock: true,
+      stockQuantity: 1,
+    });
+
+    const before = await productModel
+      .findById(product._id)
+      .select('+reservationDebits');
+
+    const orderCount = await orderModel.countDocuments({
+      userId: user._id,
+    });
+
+    const response = await placeOrderRequest({
+      items: [
+        item(),
+        {
+          ...item(),
+          productId: String(unavailable._id),
+          quantity: 2,
+        },
+      ],
+      address,
+      paymentMethod: 'COD',
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.success).toBe(false);
+
+    const after = await productModel
+      .findById(product._id)
+      .select('+reservationDebits');
+
+    expect(after.stockQuantity).toBe(before.stockQuantity);
+    expect(after.reservationDebits).toEqual(before.reservationDebits);
+
+    expect(
+      (await productModel.findById(unavailable._id)).stockQuantity
+    ).toBe(1);
+
+    expect(await orderModel.countDocuments({
+      userId: user._id,
+    })).toBe(orderCount);
+  });
+
   it('still rejects unauthenticated order creation with 401', async () => {
     const res = await request(app)
       .post('/api/orders')

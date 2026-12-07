@@ -133,10 +133,26 @@ async function reserveOrderStock(order) {
 
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index];
+
+    if (
+      !item ||
+      !isValidObjectId(item.productId) ||
+      !Number.isInteger(item.quantity) ||
+      item.quantity < 1 ||
+      item.quantity > MAX_ITEM_QUANTITY
+    ) {
+      return {
+        ok: false,
+        applied,
+        message: 'Invalid inventory reservation item',
+      };
+    }
+
+    const productId = new mongoose.Types.ObjectId(item.productId);
     const debitId = reservationDebitId(order._id, index);
     const updated = await productModel.findOneAndUpdate(
       {
-        _id: item.productId,
+        _id: { $eq: productId },
         inStock: true,
         stockQuantity: { $gte: item.quantity },
         reservationDebits: { $ne: debitId },
@@ -184,15 +200,23 @@ async function rollbackOrderStock(order, indices) {
 // the draft is kept as `failed` so the sweep retries and alerts — never deleted
 // while units may still be owed.
 async function abandonDraftOrder(order, indices) {
+  if (!mongoose.isObjectIdOrHexString(order?._id)) {
+    throw new TypeError('Invalid draft order identifier');
+  }
+
+  const orderId = new mongoose.Types.ObjectId(order._id);
   const failures = await rollbackOrderStock(order, indices);
 
   if (failures.length === 0) {
-    await orderModel.deleteOne({ _id: order._id, stockReserved: false });
+    await orderModel.deleteOne({
+      _id: { $eq: orderId },
+      stockReserved: false,
+    });
     return { clean: true };
   }
 
   await orderModel.updateOne(
-    { _id: order._id },
+    { _id: { $eq: orderId } },
     {
       $set: {
         'stockReservation.status': 'failed',
