@@ -26,7 +26,14 @@ class EmailService {
   constructor() {
     this.transporter = null;
     this.templates = {};
-    this.transportReady = this.initializeTransporter();
+    const disableTestTransport =
+      process.env.NODE_ENV === 'test' &&
+      process.env.DISABLE_SMTP_IN_TEST === 'true';
+
+    this.transportReady = disableTestTransport
+      ? Promise.resolve(false)
+      : this.initializeTransporter();
+
     this.templatesReady = this.loadTemplates();
   }
 
