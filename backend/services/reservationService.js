@@ -36,6 +36,12 @@
 import orderModel from '../models/orderModel.js';
 import productModel from '../models/productModel.js';
 import { redactError } from '../utils/redact.js';
+import {
+  requireDatabaseObjectId,
+  requirePositiveInteger,
+  requireNonNegativeIndex,
+  requireInventoryLedgerId,
+} from '../utils/databaseValidation.js';
 
 export const DEFAULT_RESERVATION_TTL_MS = 30 * 60 * 1000; // 30 minutes
 export const DEFAULT_SWEEP_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -105,7 +111,7 @@ export async function claimReservationRelease(orderId, { cancelOrder = false } =
   }
 
   return orderModel.findOneAndUpdate(
-    { _id: orderId, stockReserved: true },
+    { _id: { $eq: requireDatabaseObjectId(orderId) }, stockReserved: true },
     { $set: release },
     { new: true }
   );
@@ -113,8 +119,11 @@ export async function claimReservationRelease(orderId, { cancelOrder = false } =
 
 /** Mark one item's units as returned. Index-stable: items[] is never reordered. */
 async function markItemRestored(orderId, index) {
+  const validatedOrderId = requireDatabaseObjectId(orderId);
+  requireNonNegativeIndex(index);
+
   await orderModel.updateOne(
-    { _id: orderId },
+    { _id: { $eq: validatedOrderId } },
     { $set: { [`items.${index}.stockRestored`]: true } }
   );
 }
@@ -147,7 +156,11 @@ export function reservationDebitId(orderId, itemIndex) {
  */
 export async function commitStockReservation(orderId, { now = new Date() } = {}) {
   return orderModel.findOneAndUpdate(
-    { _id: orderId, stockReserved: false, 'stockReservation.status': 'pending' },
+    {
+      _id: { $eq: requireDatabaseObjectId(orderId) },
+      stockReserved: false,
+      'stockReservation.status': 'pending',
+    },
     {
       $set: {
         stockReserved: true,
@@ -169,10 +182,16 @@ export async function commitStockReservation(orderId, { now = new Date() } = {})
  * crash or a concurrent retry can neither lose nor duplicate the credit.
  */
 export async function creditReservedLine(productId, quantity, debitId) {
-  if (!OBJECT_ID_RE.test(String(productId))) return { settled: true };
+  const validatedProductId = requireDatabaseObjectId(productId);
+  requirePositiveInteger(quantity);
+  requireInventoryLedgerId(debitId);
 
   const credited = await productModel.findOneAndUpdate(
-    { _id: productId, reservationDebits: debitId, restorationCredits: { $ne: debitId } },
+    {
+      _id: { $eq: validatedProductId },
+      reservationDebits: { $eq: debitId },
+      restorationCredits: { $ne: debitId },
+    },
     {
       $inc: { stockQuantity: quantity },
       $addToSet: { restorationCredits: debitId },
@@ -187,7 +206,7 @@ export async function creditReservedLine(productId, quantity, debitId) {
   // Marker gone: either it was never written (crash before this line) or a
   // earlier attempt already returned the units. Both are settled. A deleted
   // product has nothing to credit either.
-  const productExists = await productModel.exists({ _id: productId });
+  const productExists = await productModel.exists({ _id: { $eq: validatedProductId } });
   return productExists ? { settled: true } : { missing: true };
 }
 
@@ -208,7 +227,7 @@ export async function releaseAbandonedReservation(
 
   const claimed = await orderModel.findOneAndUpdate(
     {
-      _id: orderId,
+      _id: { $eq: requireDatabaseObjectId(orderId) },
       stockReserved: false,
       'stockReservation.status': uncommitted,
       // A 'failed' draft is retried immediately; a fresh 'pending' one only
@@ -252,7 +271,10 @@ export async function releaseAbandonedReservation(
     // No confirmation was ever returned to the shopper for this draft, so it
     // must not survive as an order. Guard on `stockReserved:false` so a
     // concurrent commit can never be deleted.
-    await orderModel.deleteOne({ _id: claimed._id, stockReserved: false });
+    await orderModel.deleteOne({
+      _id: { $eq: requireDatabaseObjectId(claimed._id) },
+      stockReserved: false,
+    });
     return { claimed: true, released: true, failures };
   }
 
@@ -260,7 +282,7 @@ export async function releaseAbandonedReservation(
     .map((failure) => `${failure.productId}: ${failure.error}`)
     .join('; ');
   await orderModel.updateOne(
-    { _id: claimed._id },
+    { _id: { $eq: requireDatabaseObjectId(claimed._id) } },
     {
       $set: {
         'stockReservation.status': 'failed',
@@ -331,8 +353,15 @@ export async function releaseAbandonedReservations({
  *         { missing: true } when the product no longer exists.
  */
 export async function creditProductStock(productId, quantity, creditId) {
+  const validatedProductId = requireDatabaseObjectId(productId);
+  requirePositiveInteger(quantity);
+  requireInventoryLedgerId(creditId);
+
   const credited = await productModel.findOneAndUpdate(
-    { _id: productId, restorationCredits: { $ne: creditId } },
+    {
+      _id: { $eq: validatedProductId },
+      restorationCredits: { $ne: creditId },
+    },
     {
       $inc: { stockQuantity: quantity },
       $addToSet: { restorationCredits: creditId },
@@ -348,8 +377,8 @@ export async function creditProductStock(productId, quantity, creditId) {
 
   // No match: either the credit was already applied, or the product is gone.
   const alreadyApplied = await productModel.exists({
-    _id: productId,
-    restorationCredits: creditId,
+    _id: { $eq: validatedProductId },
+    restorationCredits: { $eq: creditId },
   });
   return alreadyApplied ? { alreadyApplied: true } : { missing: true };
 }
@@ -361,6 +390,7 @@ export async function creditProductStock(productId, quantity, creditId) {
  * Returns { status, failures } where status is a RESTORATION_STATUSES value.
  */
 export async function restoreOrderInventory(order) {
+  const validatedOrderId = requireDatabaseObjectId(order?._id);
   const items = Array.isArray(order.items) ? order.items : [];
   const failures = [];
 
@@ -401,7 +431,7 @@ export async function restoreOrderInventory(order) {
   const now = new Date();
   if (failures.length === 0) {
     await orderModel.updateOne(
-      { _id: order._id },
+      { _id: { $eq: validatedOrderId } },
       {
         $set: {
           'inventoryRestoration.status': RESTORATION_STATUSES.COMPLETED,
@@ -416,7 +446,7 @@ export async function restoreOrderInventory(order) {
 
   const lastError = failures.map((failure) => `${failure.productId}: ${failure.error}`).join('; ');
   await orderModel.updateOne(
-    { _id: order._id },
+    { _id: { $eq: validatedOrderId } },
     {
       $set: {
         'inventoryRestoration.status': RESTORATION_STATUSES.RECONCILIATION_REQUIRED,

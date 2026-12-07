@@ -1,6 +1,7 @@
 import paypal from '@paypal/checkout-server-sdk';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
+import { requireDatabaseObjectId } from '../utils/databaseValidation.js';
 import orderModel, { ORDER_STATUSES } from '../models/orderModel.js';
 import userModel from '../models/userModel.js';
 import productModel from '../models/productModel.js';
@@ -59,15 +60,6 @@ const MAX_ITEM_QUANTITY = 999;
 
 function isValidObjectId(id) {
   return typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id) && mongoose.isValidObjectId(id);
-}
-
-// Validate database identifiers before constructing equality filters.
-function requireDatabaseObjectId(value) {
-  if (!mongoose.isObjectIdOrHexString(value)) {
-    throw new TypeError('Invalid database object identifier');
-  }
-
-  return new mongoose.Types.ObjectId(value);
 }
 
 // Validates the items[] shape (never trusts client prices for real products).

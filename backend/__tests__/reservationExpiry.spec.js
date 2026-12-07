@@ -204,7 +204,7 @@ describe('durable inventory restoration', () => {
     const original = productModel.findOneAndUpdate.bind(productModel);
     let failedOnce = false;
     jest.spyOn(productModel, 'findOneAndUpdate').mockImplementation((filter, update, options) => {
-      if (!failedOnce && String(filter._id) === String(product._id)) {
+      if (!failedOnce && String(filter._id?.$eq ?? filter._id) === String(product._id)) {
         failedOnce = true;
         return Promise.reject(new Error('transient write failure'));
       }
@@ -212,6 +212,8 @@ describe('durable inventory restoration', () => {
     });
 
     await releaseExpiredReservations();
+
+    expect(failedOnce).toBe(true);
 
     const released = await orderModel.findById(order._id);
     expect(released.stockReserved).toBe(false); // claim held
@@ -265,7 +267,7 @@ describe('durable inventory restoration', () => {
     const original = productModel.findOneAndUpdate.bind(productModel);
     let failedB = false;
     jest.spyOn(productModel, 'findOneAndUpdate').mockImplementation((filter, update, options) => {
-      if (!failedB && String(filter._id) === String(productB._id)) {
+      if (!failedB && String(filter._id?.$eq ?? filter._id) === String(productB._id)) {
         failedB = true;
         return Promise.reject(new Error('B write failure'));
       }
@@ -273,6 +275,7 @@ describe('durable inventory restoration', () => {
     });
 
     await releaseExpiredReservations();
+    expect(failedB).toBe(true);
     expect((await productModel.findById(productA._id)).stockQuantity).toBe(7);
     expect((await productModel.findById(productB._id)).stockQuantity).toBe(5);
     expect((await orderModel.findById(order._id)).inventoryRestoration.status).toBe(
@@ -330,7 +333,7 @@ describe('durable inventory restoration', () => {
       const sets = update?.$set || {};
       if (
         !failedMarker &&
-        String(filter._id) === String(order._id) &&
+        String(filter._id?.$eq ?? filter._id) === String(order._id) &&
         Object.keys(sets).some((key) => /^items\.\d+\.stockRestored$/.test(key))
       ) {
         failedMarker = true;
@@ -340,6 +343,8 @@ describe('durable inventory restoration', () => {
     });
 
     await releaseExpiredReservations();
+
+    expect(failedMarker).toBe(true);
 
     const afterCrash = await orderModel.findById(order._id);
     expect(afterCrash.stockReserved).toBe(false);
@@ -540,6 +545,94 @@ describe('creation-time stock reservation (crash safety)', () => {
     );
 
   const stockOf = async (product) => (await productModel.findById(product._id)).stockQuantity;
+
+  it('retains an abandoned draft with a malformed product identifier', async () => {
+    const product = await makeProduct('Malformed Draft Product');
+
+    const draft = await draftFor([
+      { product, quantity: 2 },
+    ]);
+
+    await orderModel.collection.updateOne(
+      { _id: draft._id },
+      {
+        $set: {
+          'items.0.productId': 'invalid-product-id',
+        },
+      }
+    );
+
+    await releaseAbandonedReservations();
+
+    const retained = await orderModel.findById(draft._id);
+
+    expect(retained).not.toBeNull();
+    expect(retained.stockReserved).toBe(false);
+    expect(retained.stockReservation.status).toBe('failed');
+    expect(retained.stockReservation.lastError)
+      .toMatch(/Invalid database object identifier/);
+
+    expect(await stockOf(product)).toBe(5);
+
+    // An unresolved historical record must not be silently deleted.
+    await releaseAbandonedReservations();
+
+    expect(await orderModel.findById(draft._id)).not.toBeNull();
+    expect(await stockOf(product)).toBe(5);
+
+    // Remove this intentionally malformed test fixture.
+    await orderModel.deleteOne({ _id: draft._id });
+  });
+
+  it('recovers a retained draft after its malformed product identifier is corrected', async () => {
+    const product = await makeProduct('Recoverable Draft Product');
+
+    const draft = await draftFor([
+      { product, quantity: 2 },
+    ]);
+
+    // Simulate a successful debit before a historical data error.
+    await debitLine(draft, 0, product, 2);
+
+    expect(await stockOf(product)).toBe(3);
+
+    await orderModel.collection.updateOne(
+      { _id: draft._id },
+      {
+        $set: {
+          'items.0.productId': 'invalid-product-id',
+        },
+      }
+    );
+
+    await releaseAbandonedReservations();
+
+    const retained = await orderModel.findById(draft._id);
+
+    expect(retained).not.toBeNull();
+    expect(retained.stockReservation.status).toBe('failed');
+    expect(await stockOf(product)).toBe(3);
+
+    // Model a verified operator correction of historical data.
+    await orderModel.collection.updateOne(
+      { _id: draft._id },
+      {
+        $set: {
+          'items.0.productId': String(product._id),
+        },
+      }
+    );
+
+    await releaseAbandonedReservations();
+
+    expect(await orderModel.findById(draft._id)).toBeNull();
+    expect(await stockOf(product)).toBe(5);
+
+    // A subsequent sweep must not restore the stock again.
+    await releaseAbandonedReservations();
+
+    expect(await stockOf(product)).toBe(5);
+  });
 
   it('exposes a grace window so a live reservation is never swept', () => {
     expect(ABANDONED_RESERVATION_MS).toBeGreaterThan(0);
