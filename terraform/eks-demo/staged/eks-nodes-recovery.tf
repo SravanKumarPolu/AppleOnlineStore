@@ -12,7 +12,7 @@ resource "aws_eks_node_group" "recovery" {
     aws_subnet.public_b.id
   ]
 
-  instance_types = ["m7i-flex.large"]
+  instance_types = ["t3.small"]
   ami_type       = "AL2023_x86_64_STANDARD"
   capacity_type  = "ON_DEMAND"
   disk_size      = 30
