@@ -123,7 +123,7 @@ const NavBar = () => {
             {isCollectionPage && (
               <motion.button
                 onClick={() => setShowSearch(true)}
-                className="p-3 rounded-xl hover:bg-gray-100 transition-all duration-300"
+                className="p-3 rounded-xl hover:bg-gray-100 transition-all duration-300 sm:w-12 sm:h-12 sm:flex sm:items-center sm:justify-center"
                 whileHover={{ scale: 1.1, y: -2 }}
                 whileTap={{ scale: 0.95 }}
                 aria-label="Search"
@@ -134,6 +134,9 @@ const NavBar = () => {
                   alt="Search"
                 />
               </motion.button>
+            )}
+            {!isCollectionPage && (
+              <span aria-hidden="true" className="hidden sm:block sm:w-12 sm:h-12" />
             )}
 
             {/* Enhanced Profile Dropdown */}
